@@ -10,7 +10,7 @@ public sealed record NodeBackup(string Path, string Name, DateTime Time, string 
     public string Label => $"{Time:yyyy-MM-dd HH:mm:ss}   {Name}  ·  {Action}";
 }
 
-public sealed class PluginManager(Bundle bundle, string profile)
+public sealed partial class PluginManager(Bundle bundle, string profile)
 {
     private string Nodes => Path.Combine(bundle.Core, "custom_nodes");
     private string Store => Path.Combine(bundle.Core, ".kncomfy");

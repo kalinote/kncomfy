@@ -3,11 +3,17 @@ using System.Text.Json;
 
 namespace KNComfy;
 
-public sealed record DependencyIssue(string Source, string Requirement, string Problem);
-
-public sealed record DependencyReport(int Packages, int Plugins, List<DependencyIssue> Issues)
+public sealed record DependencyIssue(string Source, string Requirement, string Problem, string? Package = null)
 {
-    public string Summary => $"检查了 {Packages} 个包和 {Plugins} 份插件清单，{Issues.Count} 项需关注。";
+    public bool OpenCv => Package is "opencv-python" or "opencv-python-headless" or "opencv-contrib-python" or "opencv-contrib-python-headless";
+    public string DisplayProblem => OpenCv && Problem == "缺少依赖" ? "未安装指定发行包" : Problem;
+}
+
+public sealed record DependencyReport(int Packages, int Plugins, List<DependencyIssue> Issues, string? CvProvider = null)
+{
+    public string Summary => $"检查了 {Packages} 个包和 {Plugins} 份插件清单，{Issues.Count} 项需关注。" +
+        (Issues.Any(i => i.OpenCv) && !string.IsNullOrEmpty(CvProvider)
+            ? $"其中 {Issues.Count(i => i.OpenCv)} 项为 OpenCV 声明。当前提供方为 {CvProvider}。请勿叠装多个 cv2 发行包。" : "");
 }
 
 public static class DependencyCheck
@@ -28,8 +34,8 @@ public static class DependencyCheck
             from packaging.requirements import Requirement
             from packaging.utils import canonicalize_name
         packages, issues = {}, []
-        def issue(owner, req, problem):
-            issues.append(dict(Source=owner, Requirement=req[:240], Problem=problem))
+        def issue(owner, req, problem, package=None):
+            issues.append(dict(Source=owner, Requirement=req[:240], Problem=problem, Package=package))
         for dist in md.distributions(path=[*data["paths"], str(site)]):
             if not dist.name: continue
             key = canonicalize_name(dist.name)
@@ -45,10 +51,11 @@ public static class DependencyCheck
                 if req.url:
                     issue(owner, req.name, "外部来源，需人工核对")
                     return
-                found = packages.get(canonicalize_name(req.name))
-                if not found: issue(owner, str(req), "缺少依赖")
+                key = canonicalize_name(req.name)
+                found = packages.get(key)
+                if not found: issue(owner, str(req), "缺少依赖", key)
                 elif not req.specifier.contains(found.version, prereleases=True):
-                    issue(owner, str(req), "已安装 " + found.version)
+                    issue(owner, str(req), "已安装 " + found.version, key)
             except Exception:
                 issue(owner, line.split("://")[0], "无法解析，需人工核对")
         for dist in packages.values():
@@ -62,27 +69,35 @@ public static class DependencyCheck
                     if line: check(owner, line)
             except (OSError, ValueError):
                 issue(owner, "requirements.txt", "清单缺失、过大或无法读取")
-        print(json.dumps(dict(Packages=len(packages), Plugins=len(data["files"])-1, Issues=issues)))
+        providers = [k+" "+v.version for k,v in packages.items()
+                     if k in ("opencv-python","opencv-contrib-python","opencv-python-headless","opencv-contrib-python-headless")]
+        print(json.dumps(dict(Packages=len(packages), Plugins=len(data["files"])-1, Issues=issues, CvProvider=", ".join(providers))))
         """;
 
     public static Task<DependencyReport> InspectAsync(Bundle bundle, string profile, CancellationToken token) =>
         Task.Run(async () =>
         {
             using var guard = new PluginManager(bundle, profile).Acquire();
-            var target = new CoreManager(bundle, profile).Resolve();
-            var plan = Launch.Plan(bundle, new(SkipNodes: false), profile);
-            var paths = plan.Environment.TryGetValue("PYTHONPATH", out var value) ? value!.Split(';') : Array.Empty<string>();
-            List<string[]> files = [["ComfyUI", Path.Combine(target.Directory, "requirements.txt")]];
-            foreach (var node in bundle.Nodes.Where(n => !n.Disabled && n.HasRequirements))
-                files.Add([node.Name, Path.Combine(node.DirectoryPath, "requirements.txt")]);
-            var cwd = Directory.CreateDirectory(Path.Combine(profile, "check-" + Guid.NewGuid().ToString("N"))).FullName;
-            try
-            {
-                var input = Path.Combine(cwd, "input.json");
-                await File.WriteAllTextAsync(input, JsonSerializer.Serialize(new { paths, files }), token);
-                var output = await RuntimeInstaller.Run(plan.FileName, cwd, token, "-S", "-c", Script, input);
-                return JsonSerializer.Deserialize<DependencyReport>(output) ?? throw new IOException("无法解析检查结果。");
-            }
-            finally { Directory.Delete(cwd, true); }
+            return await InspectLocked(bundle, profile, new RuntimeManager(bundle, profile).Active(), token);
         }, token);
+
+    internal static async Task<DependencyReport> InspectLocked(Bundle bundle, string profile, ManagedRuntime? runtime,
+        CancellationToken token)
+    {
+        var target = new CoreManager(bundle, profile).Resolve();
+        var plan = Launch.PlanFor(bundle, new(SkipNodes: false), profile, target, runtime);
+        var paths = plan.Environment.TryGetValue("PYTHONPATH", out var value) ? value!.Split(';') : Array.Empty<string>();
+        List<string[]> files = [["ComfyUI", Path.Combine(target.Directory, "requirements.txt")]];
+        foreach (var node in bundle.Nodes.Where(n => !n.Disabled && n.HasRequirements))
+            files.Add([node.Name, Path.Combine(node.DirectoryPath, "requirements.txt")]);
+        var cwd = Directory.CreateDirectory(Path.Combine(profile, "check-" + Guid.NewGuid().ToString("N"))).FullName;
+        try
+        {
+            var input = Path.Combine(cwd, "input.json");
+            await File.WriteAllTextAsync(input, JsonSerializer.Serialize(new { paths, files }), token);
+            var output = await RuntimeInstaller.Run(plan.FileName, cwd, token, "-S", "-c", Script, input);
+            return JsonSerializer.Deserialize<DependencyReport>(output) ?? throw new IOException("无法解析检查结果。");
+        }
+        finally { Directory.Delete(cwd, true); }
+    }
 }

@@ -8,6 +8,10 @@ namespace KNComfy;
 
 public sealed record RuntimeSpec(string Python, string Torch, string Build)
 {
+    public bool Copied { get; init; }
+    internal bool Recognized => Valid || (Copied && Python != null && Torch != null && Build != null &&
+        Version.TryParse(Python, out var py) && py.Major == 3 && Version.TryParse(Torch, out _) &&
+        System.Text.RegularExpressions.Regex.IsMatch(Build, @"\A(cpu|cu[0-9]{3})\z"));
     internal static readonly Dictionary<string, string> Packages = new()
     {
         ["3.12.10"] = "0EB85C2DFCCCCF1B17352DE4C397F69194035B7D37149EACC16F1147D93DE3B8",
@@ -20,7 +24,7 @@ public sealed record RuntimeSpec(string Python, string Torch, string Build)
         { ["cu130"] = "CUDA 13.0", ["cu128"] = "CUDA 12.8", ["cu126"] = "CUDA 12.6", ["cpu"] = "CPU" };
     public bool Valid => Python != null && Torch != null && Build != null &&
         Packages.ContainsKey(Python) && Vision.ContainsKey(Torch) && Builds.ContainsKey(Build);
-    public override string ToString() => $"Python {Python}   ·   PyTorch {Torch}   ·   {Builds[Build]}";
+    public override string ToString() => $"Python {Python}   ·   PyTorch {Torch}   ·   {Builds.GetValueOrDefault(Build, Build)}";
 }
 
 internal sealed class RuntimeInstaller(string profile, Action<string> report)
@@ -44,6 +48,8 @@ internal sealed class RuntimeInstaller(string profile, Action<string> report)
         info.Environment["TEMP"] = info.Environment["TMP"] = cwd;
         info.Environment["TORCHINDUCTOR_CACHE_DIR"] = Path.Combine(cwd, "inductor");
         info.Environment["PIP_CONFIG_FILE"] = "NUL";
+        info.Environment["NO_ALBUMENTATIONS_UPDATE"] = "1";
+        info.Environment["HF_HUB_OFFLINE"] = "1";
         if (Path.GetFileName(exe) != "uv.exe")
             foreach (string arg in new[] { "-I", "-B", "-X", "utf8" }) info.ArgumentList.Add(arg);
         foreach (string arg in args) info.ArgumentList.Add(arg);

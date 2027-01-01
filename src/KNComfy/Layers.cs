@@ -9,7 +9,7 @@ namespace KNComfy;
 
 public static class Layers
 {
-    static string Compat(Bundle b) => Path.Combine(b.Root, ".kncomfy", "compat-v1");
+    internal static string Compat(Bundle b) => Path.Combine(b.Root, ".kncomfy", "compat-v1");
 
     public static bool Matches(Bundle b)
     {
@@ -39,17 +39,21 @@ public static class Layers
         return Convert.ToHexString(SHA256.HashData(input));
     }
 
-    public static void Apply(Bundle b, ProcessStartInfo info, ManagedRuntime? runtime = null)
+    public static void Apply(Bundle b, ProcessStartInfo info, ManagedRuntime? runtime = null, bool skipNodes = false)
     {
         List<string> paths = [];
-        if (runtime == null && Ready(b))
+        if (runtime != null && Directory.Exists(runtime.Libraries))
+            paths.AddRange(Directory.EnumerateDirectories(runtime.Libraries, skipNodes ? "repair-*-core" : "repair-*")
+                .OrderDescending(StringComparer.Ordinal));
+        var compat = runtime == null ? Compat(b) : Path.Combine(runtime.Root, "compat");
+        if (!skipNodes && (runtime == null ? Ready(b) : Directory.Exists(compat)))
         {
-            var dir = Compat(b);
+            var dir = compat;
             paths.Add(dir);
             if (!info.Environment.ContainsKey("CUDA_PATH"))
                 info.Environment["CUDA_PATH"] = Path.Combine(dir, "triton", "backends", "nvidia");
         }
-        if (Directory.Exists(runtime?.Libraries ?? Path.Combine(b.Root, ".kncomfy", "libraries")))
+        if (!skipNodes && Directory.Exists(runtime?.Libraries ?? Path.Combine(b.Root, ".kncomfy", "libraries")))
         {
             foreach (var node in b.Nodes.Where(x => !x.Disabled && x.HasRequirements))
             {
@@ -105,13 +109,14 @@ public static class Layers
         }
     }
 
-    static async Task<string> InstallWheelsAsync(Bundle b, string profile, string[] declarations, string job,
-        string target, CancellationToken token)
+    internal static async Task<string> InstallWheelsAsync(Bundle b, string profile, string[] declarations, string job,
+        string target, CancellationToken token, ManagedRuntime? candidate = null, bool coreOnly = false)
     {
         var packages = Path.Combine(job, "packages");
         async Task Pip(params string[] arguments)
         {
-            var info = Launch.Plan(b, new(SkipNodes: false), profile);
+            var info = candidate == null ? Launch.Plan(b, new(SkipNodes: false), profile) :
+                Launch.PlanFor(b, new(SkipNodes: coreOnly), profile, new CoreManager(b, profile).Resolve(), candidate);
             info.WorkingDirectory = job;
             info.Environment["TEMP"] = info.Environment["TMP"] = job;
             info.ArgumentList.Clear();
@@ -137,6 +142,8 @@ public static class Layers
         foreach (var item in plan.RootElement.GetProperty("install").EnumerateArray())
         {
             var name = item.GetProperty("metadata").GetProperty("name").GetString()!;
+            if (candidate != null && name.StartsWith("opencv", StringComparison.OrdinalIgnoreCase))
+                throw new IOException("修复方案会引入新的 OpenCV 提供方，已停止。");
             if (Regex.IsMatch(name, "^(torch|torchaudio|torchvision|xformers|triton[-_]windows|triton|numpy|pip)$", RegexOptions.IgnoreCase))
                 throw new IOException($"涉及关键组件 {name}，已停止。请用独立环境处理。");
             var data = item.GetProperty("download_info");

@@ -104,7 +104,7 @@
                     <TextBlock FontSize="20" FontWeight="Bold" Margin="10,0,0,0" Text="KNComfy"/>
                 </StackPanel>
                 <StackPanel DockPanel.Dock="Bottom" Margin="10,0">
-                    <TextBlock Text="KNComfy   /   v0.4.0" Style="{StaticResource Hint}"/>
+                    <TextBlock Text="KNComfy   /   v0.5.0" Style="{StaticResource Hint}"/>
                     <TextBlock Text="本地管理 · Windows" Style="{StaticResource Hint}" Margin="0,5,0,0"/>
                 </StackPanel>
                 <ListBox Name="Nav" BorderThickness="0" Background="Transparent" SelectionChanged="Navigate"
@@ -377,13 +377,34 @@
                             <Button DockPanel.Dock="Right" Name="CancelRuntime" Content="取消操作" Click="CancelOperation" Margin="10,0,0,0"/>
                             <TextBlock Name="RuntimeStatus" TextWrapping="Wrap" Foreground="{StaticResource Accent}"/>
                         </DockPanel>
+                        <Border Style="{StaticResource Card}" Margin="0,0,0,14">
+                            <StackPanel>
+                                <DockPanel>
+                                    <Button Name="CreateBackup" DockPanel.Dock="Right" Content="创建快照" Click="SaveRuntime"/>
+                                    <TextBlock Style="{StaticResource Title}" Text="环境快照"/>
+                                </DockPanel>
+                                <TextBlock Name="SnapshotHint" Style="{StaticResource Hint}" Margin="0,6,0,0"/>
+                                <DockPanel Name="SnapshotPicker" Margin="0,12,0,0">
+                                    <Button DockPanel.Dock="Right" Name="RecoverBackup" Content="还原并启用" Click="RecoverRuntime" Margin="10,0,0,0"/>
+                                    <Button DockPanel.Dock="Right" Content="打开目录" Click="OpenSnapshots" Margin="10,0,0,0"/>
+                                    <ComboBox Name="SnapshotChoice" AutomationProperties.Name="当前核心的环境快照" VerticalContentAlignment="Center"/>
+                                </DockPanel>
+                            </StackPanel>
+                        </Border>
                         <Border Style="{StaticResource Card}">
                             <StackPanel>
                                 <DockPanel>
-                                    <Button DockPanel.Dock="Right" Name="InspectRuntime" Content="检测依赖冲突" Click="InspectDependencies"/>
+                                    <Button DockPanel.Dock="Right" Name="PreviewFix" Style="{StaticResource Primary}" Content="预览智能修复" Click="ReviewRepair"/>
+                                    <Button DockPanel.Dock="Right" Name="InspectRuntime" Margin="0,0,10,0" Content="检测依赖冲突" Click="InspectDependencies"/>
                                     <TextBlock Style="{StaticResource Title}" Text="依赖检查"/>
                                 </DockPanel>
                                 <TextBlock Style="{StaticResource Hint}" Name="AuditStatus" Margin="0,8,0,0"/>
+                                <Border Name="RepairPanel" Visibility="Collapsed" Background="#152D2C" CornerRadius="8" Padding="14" Margin="0,12,0,0">
+                                    <StackPanel>
+                                        <TextBlock Name="RepairDescription" TextWrapping="Wrap" LineHeight="23" Foreground="#D3EBE6"/>
+                                        <Button Name="ApplyFix" Content="创建快照并修复副本" Style="{StaticResource Primary}" HorizontalAlignment="Left" Click="ApplyRepair" Margin="0,10,0,0"/>
+                                    </StackPanel>
+                                </Border>
                                 <ItemsControl Name="Issues">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>
@@ -392,7 +413,7 @@
                                                     <Grid.ColumnDefinitions><ColumnDefinition Width="2*"/><ColumnDefinition Width="3*"/><ColumnDefinition Width="2*"/></Grid.ColumnDefinitions>
                                                     <TextBlock Text="{Binding Source}" TextWrapping="Wrap" Margin="0,0,12,0"/>
                                                     <TextBlock Grid.Column="1" Text="{Binding Requirement}" Style="{StaticResource Hint}" Margin="0,0,12,0"/>
-                                                    <TextBlock Grid.Column="2" Text="{Binding Problem}" Foreground="#F6BF75" TextWrapping="Wrap"/>
+                                                    <TextBlock Grid.Column="2" Text="{Binding DisplayProblem}" Foreground="#F6BF75" TextWrapping="Wrap"/>
                                                 </Grid>
                                             </Border>
                                         </DataTemplate>
@@ -449,6 +470,7 @@
                     <Border DockPanel.Dock="Top" Style="{StaticResource Card}" Padding="16,12">
                         <StackPanel>
                             <DockPanel Name="InstallPanel">
+                                <Button DockPanel.Dock="Right" Content="批量迁移" Click="PickMigration" Margin="8,0,0,0"/>
                                 <Button DockPanel.Dock="Right" Style="{StaticResource Primary}" MinWidth="84" Content="安装" Click="InstallUrl"/>
                                 <Button DockPanel.Dock="Right" Margin="8,0" Content="本地 Git" Click="InstallLocal"/>
                                 <TextBox Name="Repository" AutomationProperties.Name="Git 仓库 HTTPS 地址" ToolTip="https://github.com/owner/repository"/>

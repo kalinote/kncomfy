@@ -77,6 +77,7 @@ internal static class Program
 
             CatalogTests.Run(bundle, home, Check);
             RuntimeTests.Run(bundle, home, Check);
+            RecoveryTests.Run(bundle, home, Check);
             Check(Snapshot(root) == before, "Core switching and store browsing preserved the entire original fixture");
             if (args.Length >= 2 && args[0] == "--python") ProcessTest(bundle, home, args[1]);
             PluginTests.Run(bundle, home, Check);
@@ -142,6 +143,20 @@ internal static class Program
     static void Render()
     {
         var app = new Application();
+        var available = new MigrationEntry("one", "one", false, "");
+        var skipped = new MigrationEntry("two", "two", false, "同名节点");
+        var migration = new MigrationWindow([available, skipped], "source", "target");
+        var selectAll = (CheckBox)migration.FindName("SelectAll");
+        var confirm = (Button)migration.FindName("Confirm");
+        Check(selectAll.IsChecked == true && confirm.IsEnabled && available.Chosen && !skipped.Chosen,
+            "Migration dialog selects only available entries");
+        selectAll.IsChecked = false;
+        selectAll.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
+        Check(!confirm.IsEnabled && !available.Chosen, "Migration dialog prevents empty submissions");
+        selectAll.IsChecked = true;
+        selectAll.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
+        Check(confirm.IsEnabled && available.Chosen && !skipped.Chosen, "Select all preserves skipped entries");
+        migration.Close();
         var window = new MainWindow();
         Check(window.Icon != null, "Application window has an embedded icon");
         var body = (FrameworkElement)window.Content;

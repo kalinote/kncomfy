@@ -55,6 +55,12 @@ public static class Launch
         if (!options.Valid) throw new ArgumentOutOfRangeException(nameof(options));
         var target = new CoreManager(bundle, profile).Resolve();
         var runtime = new RuntimeManager(bundle, profile, target.Release).Active();
+        return PlanFor(bundle, options, profile, target, runtime);
+    }
+
+    internal static ProcessStartInfo PlanFor(Bundle bundle, Options options, string profile, CoreTarget target,
+        ManagedRuntime? runtime)
+    {
         var info = new ProcessStartInfo(runtime?.Interpreter ?? bundle.Python)
         {
             WorkingDirectory = target.Directory, UseShellExecute = false, CreateNoWindow = true,
@@ -69,8 +75,9 @@ public static class Launch
             if (Environment.GetEnvironmentVariable(name) is string value) info.Environment[name] = value;
 
         var dir = Path.GetDirectoryName(info.FileName)!;
-        info.Environment["PATH"] = string.Join(';', dir, Path.Combine(dir, "Scripts"),
-            Environment.SystemDirectory, Environment.GetFolderPath(Environment.SpecialFolder.Windows));
+        var scripts = runtime?.Spec.Copied == true ? "" : ";" + Path.Combine(dir, "Scripts");
+        info.Environment["PATH"] = string.Join(';', dir + scripts, Environment.SystemDirectory,
+            Environment.GetFolderPath(Environment.SpecialFolder.Windows));
         info.Environment["TEMP"] = info.Environment["TMP"] = Path.Combine(profile, "runtime");
         info.Environment["PYTHONUTF8"] = "1";
         info.Environment["PYTHONIOENCODING"] = "utf-8";
@@ -86,7 +93,7 @@ public static class Launch
             info.Environment.Remove("CUDA_PATH");
             info.Environment["PIP_CONFIG_FILE"] = "NUL";
         }
-        if (!options.SkipNodes) Layers.Apply(bundle, info, runtime);
+        Layers.Apply(bundle, info, runtime, options.SkipNodes);
         var args = info.ArgumentList;
         foreach (var arg in new[] { "-B", "-s", "-u", "main.py", "--listen", "127.0.0.1", "--port",
             options.Port.ToString(), "--disable-auto-launch", "--temp-directory", Path.Combine(profile, "runtime") })

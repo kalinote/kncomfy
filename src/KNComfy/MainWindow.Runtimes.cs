@@ -21,6 +21,8 @@ public partial class MainWindow
     {
         runtime = null;
         runtimeError = null;
+        repairPlan = null;
+        RepairPanel.Visibility = Visibility.Collapsed;
         RuntimeChoices.ItemsSource = null;
         Issues.ItemsSource = null;
         AuditStatus.Text = "按当前解释器核对核心、已安装包及启用插件的依赖，含启动时全局禁用的插件。仅检查声明，不执行插件脚本。";
@@ -54,6 +56,7 @@ public partial class MainWindow
             RuntimeCount.Text = $"本核心有 {RuntimeChoices.Items.Count} 个独立环境。恢复整合包 Python 会保留所有独立环境。";
             RuntimeChoices.SelectedIndex = 0;
         }
+        LoadSnapshots();
     }
 
     private void RuntimeState()
@@ -61,6 +64,9 @@ public partial class MainWindow
         var idle = CanManage && !invalidSelection;
         RuntimeOptions.IsEnabled = RuntimeChoices.IsEnabled = idle;
         InspectRuntime.IsEnabled = idle && runtimeError == null;
+        PreviewFix.IsEnabled = CreateBackup.IsEnabled = InspectRuntime.IsEnabled;
+        ApplyFix.IsEnabled = idle && repairPlan?.Available == true;
+        RecoverBackup.IsEnabled = SnapshotChoice.IsEnabled = idle && SnapshotChoice.Items.Count > 0;
         BindRuntime.IsEnabled = idle && RuntimeChoices.SelectedItem is ManagedRuntime item && item.Id != runtime?.Id;
         UseBundled.IsEnabled = idle && (runtime != null || runtimeError != null);
         CancelRuntime.Visibility = operation == null ? Visibility.Collapsed : Visibility.Visible;
@@ -95,7 +101,7 @@ public partial class MainWindow
     {
         if (RuntimeChoices.SelectedItem is not ManagedRuntime item) return;
         var manager = Environments;
-        await ExecuteJob("启用独立环境", $"{RuntimeCore.Text}\n{item}\n{item.Interpreter}\n\n新环境仅包含核心依赖。建议先检测插件依赖冲突。",
+        await ExecuteJob("启用独立环境", $"{RuntimeCore.Text}\n{item}\n{item.Interpreter}\n\n建议先检测插件依赖冲突。",
             (_, _) =>
             {
                 manager.Select(item.Id);
@@ -110,19 +116,33 @@ public partial class MainWindow
             (_, _) => { manager.Select(null); return Task.FromResult("已恢复使用整合包 Python。"); }, RuntimeStatus);
     }
 
-    private async void InspectDependencies(object sender, RoutedEventArgs e)
+    private async void InspectDependencies(object sender, RoutedEventArgs e) => await Audit(false);
+    private async void ReviewRepair(object sender, RoutedEventArgs e) => await Audit(true);
+
+    private async Task Audit(bool preview)
     {
         if (!CanManage || bundle == null) return;
         using var cts = new CancellationTokenSource(TimeSpan.FromMinutes(2));
         operation = cts;
+        repairPlan = null;
+        RepairPanel.Visibility = Visibility.Collapsed;
         ManagementState();
         AuditStatus.Text = "正在读取包元数据与依赖清单…";
         Issues.ItemsSource = null;
         try
         {
-            var result = await DependencyCheck.InspectAsync(bundle, profiles.Folder(bundle), cts.Token);
+            if (preview)
+            {
+                repairPlan = await Environments.PlanRepairsAsync(cts.Token);
+                RepairPanel.Visibility = Visibility.Visible;
+                RepairDescription.Text = repairPlan.Description;
+                ApplyFix.Visibility = repairPlan.Available ? Visibility.Visible : Visibility.Collapsed;
+            }
+            var result = repairPlan?.Before ?? await DependencyCheck.InspectAsync(bundle, profiles.Folder(bundle), cts.Token);
             Issues.ItemsSource = result.Issues;
             AuditStatus.Text = result.Summary;
+            if (preview) RepairPanel.BringIntoView();
+            else AuditStatus.BringIntoView();
             Write(result.Summary);
             foreach (var issue in result.Issues) Write($"{issue.Source}  ·  {issue.Requirement}  ·  {issue.Problem}");
         }

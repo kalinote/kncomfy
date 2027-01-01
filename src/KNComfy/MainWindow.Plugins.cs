@@ -73,7 +73,11 @@ public partial class MainWindow
         operation = cts;
         ManagementState();
         JobStatus.Text = title + "…";
-        if (feedback != null) feedback.Text = JobStatus.Text;
+        if (feedback != null)
+        {
+            feedback.Text = JobStatus.Text;
+            feedback.BringIntoView();
+        }
         Write(JobStatus.Text);
         string result;
         try
@@ -89,7 +93,11 @@ public partial class MainWindow
             LoadBundle(bundle.Root, preserveSettings: true);
         }
         JobStatus.Text = result + "  ·  " + JobStatus.Text;
-        if (feedback != null) feedback.Text = result;
+        if (feedback != null)
+        {
+            feedback.Text = result;
+            feedback.BringIntoView();
+        }
         Write(result);
     }
 

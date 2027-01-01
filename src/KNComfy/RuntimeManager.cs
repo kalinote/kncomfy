@@ -10,7 +10,7 @@ public sealed record ManagedRuntime(string Id, string Root, RuntimeSpec Spec, Da
     public override string ToString() => $"{Spec}   ·   {Created:yyyy-MM-dd HH:mm}";
 }
 
-public sealed class RuntimeManager(Bundle bundle, string profile, CoreRelease? core)
+public sealed partial class RuntimeManager(Bundle bundle, string profile, CoreRelease? core)
 {
     string Storage => Path.Combine(profile, "envs", core?.Sha ?? "original");
     string Binding => Path.Combine(Storage, "active.txt");
@@ -44,7 +44,7 @@ public sealed class RuntimeManager(Bundle bundle, string profile, CoreRelease? c
         RuntimeSpec? spec;
         try { spec = File.Exists(marker) ? JsonSerializer.Deserialize<RuntimeSpec>(File.ReadAllText(marker)) : null; }
         catch (JsonException) { spec = null; }
-        if (spec is not { Valid: true }) throw new IOException("环境记录不完整，请重新选择环境。");
+        if (spec is not { Recognized: true }) throw new IOException("环境记录不完整，请重新选择环境。");
         var item = new ManagedRuntime(id, root, spec, File.GetLastWriteTime(marker));
         RejectLink(item.Interpreter);
         if (!File.Exists(item.Interpreter)) throw new IOException("所选 Python 已丢失，请重新选择环境。");
@@ -80,6 +80,11 @@ public sealed class RuntimeManager(Bundle bundle, string profile, CoreRelease? c
     public void Select(string? id)
     {
         using var guard = new PluginManager(bundle, profile).Acquire();
+        Bind(id);
+    }
+
+    void Bind(string? id)
+    {
         Current();
         CheckRoot();
         if (id == null) { if (File.Exists(Binding)) File.Delete(Binding); return; }
