@@ -1,0 +1,18 @@
+# This checkout may also be a live ComfyUI bundle. Ignore everything by default.
+*
+!/.gitignore
+!/.gitattributes
+!/README.md
+!/LICENSE
+!/global.json
+!/build.ps1
+!/KNComfy.slnx
+!/src/
+!/src/KNComfy/
+!/src/KNComfy/*.cs
+!/src/KNComfy/*.xaml
+!/src/KNComfy/KNComfy.csproj
+!/tests/
+!/tests/KNComfy.Tests/
+!/tests/KNComfy.Tests/*.cs
+!/tests/KNComfy.Tests/KNComfy.Tests.csproj
