@@ -13,6 +13,7 @@
 !/src/KNComfy/*.cs
 !/src/KNComfy/*.xaml
 !/src/KNComfy/KNComfy.csproj
+!/src/KNComfy/KNComfy.ico
 !/tests/
 !/tests/KNComfy.Tests/
 !/tests/KNComfy.Tests/*.cs

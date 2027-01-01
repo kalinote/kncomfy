@@ -76,9 +76,11 @@ internal static class Program
             Check(Snapshot(root) == before, "Scanning, settings and busy-port checks left all bundle files intact");
 
             CatalogTests.Run(bundle, home, Check);
+            RuntimeTests.Run(bundle, home, Check);
             Check(Snapshot(root) == before, "Core switching and store browsing preserved the entire original fixture");
             if (args.Length >= 2 && args[0] == "--python") ProcessTest(bundle, home, args[1]);
             PluginTests.Run(bundle, home, Check);
+            if (args.Length >= 2 && args[0] == "--python") RuntimeTests.CheckMetadata(bundle, home, args[1], Check);
             if (args.Contains("--render")) Render();
         }
         finally
@@ -141,6 +143,7 @@ internal static class Program
     {
         var app = new Application();
         var window = new MainWindow();
+        Check(window.Icon != null, "Application window has an embedded icon");
         var body = (FrameworkElement)window.Content;
         var nav = (ListBox)window.FindName("Nav");
         ((ItemsControl)window.FindName("StoreList")).ItemsSource = CatalogTests.Samples();

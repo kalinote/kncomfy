@@ -19,13 +19,16 @@ public partial class MainWindow : Window
     private Session? session;
     private Options? active;
     private bool loading, probing, stopping;
-    private readonly string[] headings = ["工作台", "启动设置", "核心版本", "自定义节点", "插件商店", "环境诊断", "运行日志"];
+    private readonly string[] headings = ["工作台", "启动设置", "核心版本", "运行环境", "自定义节点", "插件商店", "环境诊断", "运行日志"];
     private UIElement[] pages = [];
 
     public MainWindow()
     {
         InitializeComponent();
-        pages = [Home, Settings, Versions, Nodes, Store, Diagnostics, Logs];
+        BrandImage.Source = Icon is System.Windows.Media.Imaging.BitmapFrame { Decoder: { } decoder }
+            ? decoder.Frames.MaxBy(frame => frame.PixelWidth) : Icon;
+        pages = [Home, Settings, Versions, Runtimes, Nodes, Store, Diagnostics, Logs];
+        SetupRuntimeChoices();
         Nav.SelectedIndex = 0;
         timer.Tick += Poll;
         Power.IsEnabled = false;
@@ -72,6 +75,7 @@ public partial class MainWindow : Window
             PythonVersion.Text = result.PythonVersion;
             TorchVersion.Text = result.Torch;
             LoadCatalogs(result);
+            LoadRuntime(result);
             RootText.Text = result.Root;
             NodeCount.Text = result.Nodes.Count.ToString();
             if (!preserveSettings) Search.Clear();
@@ -143,6 +147,12 @@ public partial class MainWindow : Window
     {
         if (bundle == null) return;
         var items = new List<Finding>(bundle.Findings);
+        if (runtime != null)
+        {
+            items.RemoveAll(f => f.Title is "Python 解释器" or "PyTorch" or "CUDA 优化" or "ONNX Runtime 包重叠" or "插件兼容依赖");
+            items.Insert(0, new(runtime.Spec.ToString(), runtime.Interpreter));
+        }
+        if (runtimeError != null) items.Insert(0, new("运行环境", runtimeError, true));
         try
         {
             var target = Cores.Resolve();
@@ -185,7 +195,8 @@ public partial class MainWindow : Window
         {
             Write("准备启动  " + Command.Text);
             importFailures.Clear();
-            run.Start(bundle, options, profiles.Folder(bundle), line => Dispatcher.InvokeAsync(() => ReceiveLog(run, line)), selection);
+            run.Start(bundle, options, profiles.Folder(bundle), line => Dispatcher.InvokeAsync(() => ReceiveLog(run, line)),
+                selection, runtime?.Interpreter ?? bundle.Python);
             session = run;
             active = options;
             stopping = false;

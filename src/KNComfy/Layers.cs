@@ -23,12 +23,13 @@ public static class Layers
     public static bool Ready(Bundle b) => Matches(b) &&
         new[] { "peft", "diffusers", "triton" }.All(pkg => File.Exists(Path.Combine(Compat(b), pkg, "__init__.py")));
 
-    public static string DependencyDir(Bundle b, NodeInfo node)
+    public static string DependencyDir(Bundle b, NodeInfo node, ManagedRuntime? runtime = null)
     {
         var file = Path.Combine(node.DirectoryPath, "requirements.txt");
         var input = string.Join('\n', b.PythonVersion, b.Torch, node.Name, PluginManager.Origin(node.DirectoryPath),
             Digest(file));
-        return Path.Combine(b.Root, ".kncomfy", "libraries", Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(input)))[..24]);
+        return Path.Combine(runtime?.Libraries ?? Path.Combine(b.Root, ".kncomfy", "libraries"),
+            Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(input)))[..24]);
     }
 
     static string Digest(string file)
@@ -38,21 +39,21 @@ public static class Layers
         return Convert.ToHexString(SHA256.HashData(input));
     }
 
-    public static void Apply(Bundle b, ProcessStartInfo info)
+    public static void Apply(Bundle b, ProcessStartInfo info, ManagedRuntime? runtime = null)
     {
         List<string> paths = [];
-        if (Ready(b))
+        if (runtime == null && Ready(b))
         {
             var dir = Compat(b);
             paths.Add(dir);
             if (!info.Environment.ContainsKey("CUDA_PATH"))
                 info.Environment["CUDA_PATH"] = Path.Combine(dir, "triton", "backends", "nvidia");
         }
-        if (Directory.Exists(Path.Combine(b.Root, ".kncomfy", "libraries")))
+        if (Directory.Exists(runtime?.Libraries ?? Path.Combine(b.Root, ".kncomfy", "libraries")))
         {
             foreach (var node in b.Nodes.Where(x => !x.Disabled && x.HasRequirements))
             {
-                var dir = DependencyDir(b, node);
+                var dir = DependencyDir(b, node, runtime);
                 if (Directory.Exists(dir)) paths.Add(dir);
             }
         }
@@ -92,7 +93,7 @@ public static class Layers
             throw new IOException("请先启用节点并重新扫描。");
         var declarations = Requirements(node);
         if (declarations.Length == 0) return "没有声明依赖。";
-        var target = DependencyDir(b, node);
+        var target = DependencyDir(b, node, new RuntimeManager(b, profile).Active());
         var storage = Path.GetDirectoryName(target)!;
         var job = Path.Combine(storage, Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(job);

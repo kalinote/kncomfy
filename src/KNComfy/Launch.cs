@@ -54,7 +54,8 @@ public static class Launch
     {
         if (!options.Valid) throw new ArgumentOutOfRangeException(nameof(options));
         var target = new CoreManager(bundle, profile).Resolve();
-        var info = new ProcessStartInfo(bundle.Python)
+        var runtime = new RuntimeManager(bundle, profile, target.Release).Active();
+        var info = new ProcessStartInfo(runtime?.Interpreter ?? bundle.Python)
         {
             WorkingDirectory = target.Directory, UseShellExecute = false, CreateNoWindow = true,
             RedirectStandardOutput = true, RedirectStandardError = true,
@@ -67,7 +68,7 @@ public static class Launch
             "ProgramFiles(x86)", "ProgramW6432", "PROCESSOR_ARCHITECTURE", "NUMBER_OF_PROCESSORS", "CUDA_PATH" })
             if (Environment.GetEnvironmentVariable(name) is string value) info.Environment[name] = value;
 
-        var dir = Path.GetDirectoryName(bundle.Python)!;
+        var dir = Path.GetDirectoryName(info.FileName)!;
         info.Environment["PATH"] = string.Join(';', dir, Path.Combine(dir, "Scripts"),
             Environment.SystemDirectory, Environment.GetFolderPath(Environment.SpecialFolder.Windows));
         info.Environment["TEMP"] = info.Environment["TMP"] = Path.Combine(profile, "runtime");
@@ -80,7 +81,12 @@ public static class Launch
             info.Environment["GIT_PYTHON_GIT_EXECUTABLE"] = git;
             info.Environment["PATH"] += ";" + Path.GetDirectoryName(git);
         }
-        if (!options.SkipNodes) Layers.Apply(bundle, info);
+        if (runtime != null)
+        {
+            info.Environment.Remove("CUDA_PATH");
+            info.Environment["PIP_CONFIG_FILE"] = "NUL";
+        }
+        if (!options.SkipNodes) Layers.Apply(bundle, info, runtime);
         var args = info.ArgumentList;
         foreach (var arg in new[] { "-B", "-s", "-u", "main.py", "--listen", "127.0.0.1", "--port",
             options.Port.ToString(), "--disable-auto-launch", "--temp-directory", Path.Combine(profile, "runtime") })
@@ -103,7 +109,8 @@ public static class Launch
         }
         if (options.SkipNodes) args.Add("--disable-all-custom-nodes");
         if (options.CpuVae) args.Add("--cpu-vae");
-        if (options.Memory != 0) args.Add(new[] { "", "--lowvram", "--novram", "--highvram", "--cpu" }[options.Memory]);
+        if (runtime?.Spec.Build == "cpu") args.Add("--cpu");
+        else if (options.Memory != 0) args.Add(new[] { "", "--lowvram", "--novram", "--highvram", "--cpu" }[options.Memory]);
         return info;
     }
 
@@ -128,7 +135,8 @@ public sealed class Session : IDisposable
     public int ExitCode => process.ExitCode;
     public int Id => process.Id;
 
-    public void Start(Bundle bundle, Options options, string profile, Action<string> log, CoreSelection? expected = null)
+    public void Start(Bundle bundle, Options options, string profile, Action<string> log, CoreSelection? expected = null,
+        string? expectedInterpreter = null)
     {
         if (started) throw new InvalidOperationException("请先结束当前会话。");
         if (!bundle.Ready) throw new FileNotFoundException("无法找到 Python 或 main.py，请重新选择目录。");
@@ -147,6 +155,8 @@ public sealed class Session : IDisposable
         if (expected != null && new CoreManager(bundle, profile).Read().Active != expected.Active)
             throw new IOException("其他窗口已更改核心版本。请重新扫描并核对启动设置。");
         process.StartInfo = Launch.Plan(bundle, options, profile);
+        if (expectedInterpreter != null && !process.StartInfo.FileName.Equals(expectedInterpreter, StringComparison.OrdinalIgnoreCase))
+            throw new IOException("其他窗口已更改 Python 环境，请重新扫描。");
         var args = process.StartInfo.ArgumentList;
         var user = args.IndexOf("--user-directory");
         if (user >= 0) Directory.CreateDirectory(args[user + 1]);

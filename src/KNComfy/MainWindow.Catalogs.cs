@@ -137,7 +137,7 @@ public partial class MainWindow
     {
         var manager = Cores;
         return ExecuteJob((manager.IsInstalled(release) ? "切换至 " : "下载并切换至 ") + release.Tag,
-            $"{CoreManager.Upstream}\n{release.Sha}\n\n保留原核心，独立使用用户目录。共用 Python 和插件，依赖不兼容时可回滚。",
+            $"{CoreManager.Upstream}\n{release.Sha}\n\n保留原核心，独立使用用户目录。优先使用该版本已绑定的 Python，未绑定时沿用整合包环境。依赖不兼容时可回滚。",
             (_, token) => manager.SwitchAsync(release, token, update), CoreStatus);
     }
 

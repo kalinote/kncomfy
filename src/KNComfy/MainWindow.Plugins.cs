@@ -27,6 +27,7 @@ public partial class MainWindow
         CancelCore.Visibility = CancelStore.Visibility = CancelJob.Visibility;
         CatalogState();
         CatalogHints();
+        RuntimeState();
         OptionsPanel.IsEnabled = Pick.IsEnabled = Rescan.IsEnabled = idle;
         if (operation != null) Power.IsEnabled = false;
         if (bundle != null)
@@ -63,12 +64,12 @@ public partial class MainWindow
     private void CancelOperation(object sender, RoutedEventArgs e) => operation?.Cancel();
 
     private async Task ExecuteJob(string title, string description,
-        Func<PluginManager, CancellationToken, Task<string>> execute, TextBlock? feedback = null)
+        Func<PluginManager, CancellationToken, Task<string>> execute, TextBlock? feedback = null, int minutes = 10)
     {
         if (!CanManage || bundle == null) return;
         if (MessageBox.Show(this, description + "\n\n请先关闭外部启动的 ComfyUI。确认继续吗？",
             title, MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
-        using var cts = new CancellationTokenSource(TimeSpan.FromMinutes(10));
+        using var cts = new CancellationTokenSource(TimeSpan.FromMinutes(minutes));
         operation = cts;
         ManagementState();
         JobStatus.Text = title + "…";
