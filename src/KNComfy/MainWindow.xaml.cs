@@ -19,13 +19,13 @@ public partial class MainWindow : Window
     private Session? session;
     private Options? active;
     private bool loading, probing, stopping;
-    private readonly string[] headings = ["工作台", "启动设置", "自定义节点", "环境诊断", "运行日志"];
+    private readonly string[] headings = ["工作台", "启动设置", "核心版本", "自定义节点", "插件商店", "环境诊断", "运行日志"];
     private UIElement[] pages = [];
 
     public MainWindow()
     {
         InitializeComponent();
-        pages = [Home, Settings, Nodes, Diagnostics, Logs];
+        pages = [Home, Settings, Versions, Nodes, Store, Diagnostics, Logs];
         Nav.SelectedIndex = 0;
         timer.Tick += Poll;
         Power.IsEnabled = false;
@@ -37,8 +37,11 @@ public partial class MainWindow : Window
         if (Nav.SelectedIndex < 0 || pages.Length == 0) return;
         Heading.Text = headings[Nav.SelectedIndex];
         for (var i = 0; i < pages.Length; i++) pages[i].Visibility = i == Nav.SelectedIndex ? Visibility.Visible : Visibility.Collapsed;
-        if (Nav.SelectedIndex == 3) Checks();
-        if (Nav.SelectedIndex == 4) Log.ScrollToEnd();
+        var page = pages[Nav.SelectedIndex];
+        if (page == Diagnostics) Checks();
+        if (page == Logs) Log.ScrollToEnd();
+        if (IsLoaded && page == Versions && remote.Count == 0) _ = FetchReleases();
+        if (IsLoaded && page == Store && storePage == null) _ = Browse(Query.Text.Trim(), 1);
     }
 
     private void Choose(object sender, RoutedEventArgs e)
@@ -49,7 +52,7 @@ public partial class MainWindow : Window
 
     private void Refresh(object sender, RoutedEventArgs e) => LoadBundle(bundle?.Root ?? AppContext.BaseDirectory);
     private void SettingsClick(object sender, RoutedEventArgs e) => Nav.SelectedIndex = 1;
-    private void DiagnosticsClick(object sender, RoutedEventArgs e) => Nav.SelectedIndex = 3;
+    private void DiagnosticsClick(object sender, RoutedEventArgs e) => Nav.SelectedIndex = Array.IndexOf(pages, Diagnostics);
 
     private void LoadBundle(string path, bool preserveSettings = false)
     {
@@ -68,9 +71,8 @@ public partial class MainWindow : Window
             SeparateUser.IsChecked = saved.SeparateUser;
             PythonVersion.Text = result.PythonVersion;
             TorchVersion.Text = result.Torch;
-            CoreVersion.Text = result.Version == "未识别" ? "版本未知" : "v" + result.Version;
+            LoadCatalogs(result);
             RootText.Text = result.Root;
-            WorkDir.Text = "工作目录  " + result.Core;
             NodeCount.Text = result.Nodes.Count.ToString();
             if (!preserveSettings) Search.Clear();
             FilterNodes(this, null);
@@ -109,7 +111,9 @@ public partial class MainWindow : Window
         }
         try
         {
-            Command.Text = Launch.Preview(Launch.Plan(bundle, options, profiles.Folder(bundle)));
+            var plan = Launch.Plan(bundle, options, profiles.Folder(bundle));
+            WorkDir.Text = "工作目录  " + plan.WorkingDirectory;
+            Command.Text = Launch.Preview(plan);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
         {
@@ -118,7 +122,7 @@ public partial class MainWindow : Window
             return;
         }
         var nodes = options.SkipNodes ? "禁用节点" : "加载节点";
-        var user = options.SeparateUser ? "独立用户目录" : "原用户目录";
+        var user = options.SeparateUser || selection.Active != null ? "独立用户目录" : "原用户目录";
         Summary.Text = bundle.Ready ? $"127.0.0.1:{options.Port}   ·   {nodes}   ·   {user}" : "请检查 Python 与 ComfyUI 目录，或重新选择整合包。";
         SettingStatus.Text = session == null ? "修改对下次启动生效。保存后此整合包会记住设置。" : "停止实例后才能修改设置。";
     }
@@ -139,6 +143,12 @@ public partial class MainWindow : Window
     {
         if (bundle == null) return;
         var items = new List<Finding>(bundle.Findings);
+        try
+        {
+            var target = Cores.Resolve();
+            if (target.Release != null) items.Insert(0, new("下次启动 · " + target.Release.Tag, target.Directory));
+        }
+        catch (Exception ex) { items.Insert(0, new("核心选择", ex.Message, true)); }
         foreach (var failure in importFailures) items.Insert(0, new("加载失败 · " + failure, "请在运行日志中检查导入错误或缺少的依赖。", true));
         var port = Current()?.Port;
         bool ok = port.HasValue && (session != null || Launch.Available(port.Value));
@@ -167,7 +177,7 @@ public partial class MainWindow : Window
             return;
         }
         if (bundle == null || Current() is not { } options) return;
-        if ((!options.SkipNodes || !options.SeparateUser) &&
+        if ((!options.SkipNodes || (!options.SeparateUser && selection.Active == null)) &&
             MessageBox.Show(this, "当前设置允许加载第三方节点或使用原用户目录。ComfyUI 或插件可能写入原配置、联网或修改依赖。继续启动吗？",
                 "确认启动设置", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
         var run = new Session();
@@ -175,7 +185,7 @@ public partial class MainWindow : Window
         {
             Write("准备启动  " + Command.Text);
             importFailures.Clear();
-            run.Start(bundle, options, profiles.Folder(bundle), line => Dispatcher.InvokeAsync(() => ReceiveLog(run, line)));
+            run.Start(bundle, options, profiles.Folder(bundle), line => Dispatcher.InvokeAsync(() => ReceiveLog(run, line)), selection);
             session = run;
             active = options;
             stopping = false;
@@ -247,10 +257,12 @@ public partial class MainWindow : Window
         if (operation != null)
         {
             e.Cancel = true;
-            MessageBox.Show(this, "插件操作进行中，请等待完成或先取消操作。", "KNComfy");
+            MessageBox.Show(this, "管理操作进行中，请等待完成或先取消操作。", "KNComfy");
             return;
         }
         if (session != null && (!ConfirmStop() || !Stop())) { e.Cancel = true; return; }
+        searching?.Cancel();
+        fetching?.Cancel();
         timer.Stop();
         session?.Dispose();
         session = null;
@@ -262,7 +274,10 @@ public partial class MainWindow : Window
     }
     private void OpenFolder(object sender, RoutedEventArgs e)
     {
-        if (bundle != null) Open(Path.Combine(bundle.Core, (string)((Button)sender).Tag));
+        if (bundle == null) return;
+        var name = (string)((Button)sender).Tag;
+        try { Open(name == "." ? Cores.Resolve().Directory : Path.Combine(bundle.Core, name)); }
+        catch (Exception ex) { Error(ex); }
     }
     private void OpenNode(object sender, RoutedEventArgs e) => Open((string)((Button)sender).Tag);
 

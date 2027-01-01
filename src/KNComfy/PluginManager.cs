@@ -36,6 +36,12 @@ public sealed class PluginManager(Bundle bundle, string profile)
         return null;
     }
 
+    internal static string Canonical(string repo)
+    {
+        repo = repo.TrimEnd('/');
+        return repo.EndsWith(".git", StringComparison.OrdinalIgnoreCase) ? repo[..^4] : repo;
+    }
+
     public static string NameFromUrl(string url)
     {
         var match = Regex.Match(url, @"\Ahttps://(?:github\.com|gitlab\.com|gitee\.com|jihulab\.com)/[a-zA-Z0-9_.-]+/([a-zA-Z0-9_.-]+)/?\z", RegexOptions.IgnoreCase);
@@ -160,7 +166,7 @@ public sealed class PluginManager(Bundle bundle, string profile)
     }
 
     // Work only in a fresh clone. Never run Git in an installed plugin's own .git directory.
-    static string Run(string dir, CancellationToken cancel, params string[] args)
+    internal static string Run(string dir, CancellationToken cancel, params string[] args)
     {
         var info = new ProcessStartInfo(Git ?? throw new IOException("请先安装 Git for Windows。"))
         {
@@ -194,8 +200,8 @@ public sealed class PluginManager(Bundle bundle, string profile)
         return stdout.GetAwaiter().GetResult();
     }
 
-    public Task<string> InstallAsync(string url, CancellationToken token) =>
-        Stage(url, NameFromUrl(url), null, token);
+    public Task<string> InstallAsync(string url, CancellationToken token, bool dependencies = false) =>
+        Stage(url, NameFromUrl(url), null, token, dependencies);
 
     public Task<string> InstallLocalAsync(string directory, CancellationToken token)
     {
@@ -226,12 +232,16 @@ public sealed class PluginManager(Bundle bundle, string profile)
         return Stage(origin, node.Name, node, token);
     }
 
-    Task<string> Stage(string source, string name, NodeInfo? installed, CancellationToken token) => Task.Run(() =>
+    Task<string> Stage(string source, string name, NodeInfo? installed, CancellationToken token, bool dependencies = false) => Task.Run(async () =>
     {
         using var guard = Acquire();
         var target = Destination(name, installed?.Disabled ?? false);
         if (installed == null && (Directory.Exists(target) || Directory.Exists(Destination(name, true))))
             throw new IOException("同名节点已存在（含禁用项）。");
+        if (installed == null && !Path.IsPathFullyQualified(source) && Directory.Exists(Nodes) &&
+            Directory.EnumerateDirectories(Nodes).Any(path => Origin(path) is { } url &&
+                Canonical(url).Equals(Canonical(source), StringComparison.OrdinalIgnoreCase)))
+            throw new IOException("该仓库已安装，请重新扫描节点。");
         if (installed != null && Existing(installed) != target) throw new IOException("请重新扫描节点。");
         var stage = Path.Combine(Store, "stage-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(Store);
@@ -280,11 +290,17 @@ public sealed class PluginManager(Bundle bundle, string profile)
                 }
                 if (old != ReadRevision(target, branch)) throw new IOException("更新期间版本发生变化。");
             }
+            string packages = "";
+            if (dependencies && File.Exists(Path.Combine(stage, "requirements.txt")))
+            {
+                var candidate = new NodeInfo(name, stage, new Uri(source).Host, "requirements.txt");
+                packages = "  ·  " + await Layers.InstallLockedAsync(bundle, candidate, profile, token);
+            }
             token.ThrowIfCancellationRequested();
             Directory.CreateDirectory(Nodes);
             if (installed == null) Directory.Move(stage, target);
             else Swap(stage, target, target, "更新前");
-            return $"{(installed == null ? "安装" : "更新")}成功  ·  {revision[..8]}";
+            return $"{(installed == null ? "安装" : "更新")}成功  ·  {revision[..8]}{packages}";
         }
         finally
         {

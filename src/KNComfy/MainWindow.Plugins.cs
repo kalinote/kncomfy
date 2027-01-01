@@ -24,6 +24,9 @@ public partial class MainWindow
         InstallPanel.IsEnabled = CanManage = idle && bundle?.Ready == true;
         RestoreButton.IsEnabled = CanManage && SavedNodes.SelectedIndex >= 0;
         CancelJob.Visibility = operation == null ? Visibility.Collapsed : Visibility.Visible;
+        CancelCore.Visibility = CancelStore.Visibility = CancelJob.Visibility;
+        CatalogState();
+        CatalogHints();
         OptionsPanel.IsEnabled = Pick.IsEnabled = Rescan.IsEnabled = idle;
         if (operation != null) Power.IsEnabled = false;
         if (bundle != null)
@@ -59,8 +62,8 @@ public partial class MainWindow
 
     private void CancelOperation(object sender, RoutedEventArgs e) => operation?.Cancel();
 
-    private async Task ExecutePlugin(string title, string description,
-        Func<PluginManager, CancellationToken, Task<string>> execute)
+    private async Task ExecuteJob(string title, string description,
+        Func<PluginManager, CancellationToken, Task<string>> execute, TextBlock? feedback = null)
     {
         if (!CanManage || bundle == null) return;
         if (MessageBox.Show(this, description + "\n\n请先关闭外部启动的 ComfyUI。确认继续吗？",
@@ -69,6 +72,7 @@ public partial class MainWindow
         operation = cts;
         ManagementState();
         JobStatus.Text = title + "…";
+        if (feedback != null) feedback.Text = JobStatus.Text;
         Write(JobStatus.Text);
         string result;
         try
@@ -84,6 +88,7 @@ public partial class MainWindow
             LoadBundle(bundle.Root, preserveSettings: true);
         }
         JobStatus.Text = result + "  ·  " + JobStatus.Text;
+        if (feedback != null) feedback.Text = result;
         Write(result);
     }
 
@@ -93,7 +98,7 @@ public partial class MainWindow
         try
         {
             var name = PluginManager.NameFromUrl(url);
-            await ExecutePlugin("安装 " + name, $"{url}\n将下载仓库代码。启动时会执行启用的第三方插件，安装时不运行其脚本。",
+            await ExecuteJob("安装 " + name, $"{url}\n将下载仓库代码。启动时会执行启用的第三方插件，安装时不运行其脚本。",
                 (manager, token) => manager.InstallAsync(url, token));
         }
         catch (Exception ex) { Error(ex); }
@@ -103,14 +108,14 @@ public partial class MainWindow
     {
         var dialog = new OpenFolderDialog { Title = "选择本地 Git 仓库（仅安装已提交的内容）" };
         if (dialog.ShowDialog(this) == true)
-            await ExecutePlugin("从本地仓库安装", dialog.FolderName + "\n仅克隆已提交内容，不运行安装脚本。",
+            await ExecuteJob("从本地仓库安装", dialog.FolderName + "\n仅克隆已提交内容，不运行安装脚本。",
                 (manager, token) => manager.InstallLocalAsync(dialog.FolderName, token));
     }
 
     private async void Restore(object sender, RoutedEventArgs e)
     {
         if (SavedNodes.SelectedItem is NodeBackup backup)
-            await ExecutePlugin("还原节点", backup.Label + "\n同名节点会先备份。将恢复此版本当时的启用状态。",
+            await ExecuteJob("还原节点", backup.Label + "\n同名节点会先备份。将恢复此版本当时的启用状态。",
                 (manager, _) => { manager.Restore(backup); return Task.FromResult("已还原 " + backup.Name); });
     }
 
@@ -123,21 +128,21 @@ public partial class MainWindow
             switch (action)
             {
                 case "toggle":
-                    await ExecutePlugin(node.ToggleLabel + " " + node.Name, "通过添加或移除 .disabled 目录后缀切换状态。这也会影响其他启动器。",
+                    await ExecuteJob(node.ToggleLabel + " " + node.Name, "通过添加或移除 .disabled 目录后缀切换状态。这也会影响其他启动器。",
                         (manager, _) => { manager.Toggle(node); return Task.FromResult("已" + node.ToggleLabel + " " + node.Name); });
                     break;
                 case "remove":
-                    await ExecutePlugin("卸载 " + node.Name, "节点目录将移入 ComfyUI\\.kncomfy\\backups，可在「备份与还原」中恢复。不会卸载共享依赖。",
+                    await ExecuteJob("卸载 " + node.Name, "节点目录将移入 ComfyUI\\.kncomfy\\backups，可在「备份与还原」中恢复。不会卸载共享依赖。",
                         (manager, _) => { manager.Remove(node); return Task.FromResult("已移至备份 " + node.Name); });
                     break;
                 case "update":
-                    await ExecutePlugin("更新 " + node.Name, $"从 {node.Source} 更新当前分支，保留原启用状态并备份旧目录。更新后请检查依赖。",
+                    await ExecuteJob("更新 " + node.Name, $"从 {node.Source} 更新当前分支，保留原启用状态并备份旧目录。更新后请检查依赖。",
                         (manager, token) => manager.UpdateAsync(node, token));
                     break;
                 case "packages":
                     if (node.Disabled) { JobStatus.Text = "请先启用该插件再补装依赖。"; return; }
                     var packages = Layers.Requirements(node);
-                    await ExecutePlugin("补装依赖 · " + node.Name,
+                    await ExecuteJob("补装依赖 · " + node.Name,
                         "从 PyPI 解析下列依赖及其子依赖，只安装 wheel 到独立目录。加载插件时可能影响其他节点的包版本，不执行 install.py。\n\n" +
                         string.Join(", ", packages.Take(16)) + (packages.Length > 16 ? $" 等 {packages.Length} 项" : ""),
                         (_, token) => Layers.InstallAsync(selected, node, profiles.Folder(selected), token));

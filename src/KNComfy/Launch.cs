@@ -53,9 +53,10 @@ public static class Launch
     public static ProcessStartInfo Plan(Bundle bundle, Options options, string profile)
     {
         if (!options.Valid) throw new ArgumentOutOfRangeException(nameof(options));
+        var target = new CoreManager(bundle, profile).Resolve();
         var info = new ProcessStartInfo(bundle.Python)
         {
-            WorkingDirectory = bundle.Core, UseShellExecute = false, CreateNoWindow = true,
+            WorkingDirectory = target.Directory, UseShellExecute = false, CreateNoWindow = true,
             RedirectStandardOutput = true, RedirectStandardError = true,
             StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8
         };
@@ -84,10 +85,21 @@ public static class Launch
         foreach (var arg in new[] { "-B", "-s", "-u", "main.py", "--listen", "127.0.0.1", "--port",
             options.Port.ToString(), "--disable-auto-launch", "--temp-directory", Path.Combine(profile, "runtime") })
             args.Add(arg);
-        if (options.SeparateUser)
+        if (target.Release != null)
+        {
+            args.Add("--base-directory");
+            args.Add(bundle.Core);
+            var extra = Path.Combine(bundle.Core, "extra_model_paths.yaml");
+            if (File.Exists(extra))
+            {
+                args.Add("--extra-model-paths-config");
+                args.Add(extra);
+            }
+        }
+        if (options.SeparateUser || target.Release != null)
         {
             args.Add("--user-directory");
-            args.Add(Path.Combine(profile, "user"));
+            args.Add(target.UserDirectory);
         }
         if (options.SkipNodes) args.Add("--disable-all-custom-nodes");
         if (options.CpuVae) args.Add("--cpu-vae");
@@ -116,11 +128,10 @@ public sealed class Session : IDisposable
     public int ExitCode => process.ExitCode;
     public int Id => process.Id;
 
-    public void Start(Bundle bundle, Options options, string profile, Action<string> log)
+    public void Start(Bundle bundle, Options options, string profile, Action<string> log, CoreSelection? expected = null)
     {
         if (started) throw new InvalidOperationException("请先结束当前会话。");
         if (!bundle.Ready) throw new FileNotFoundException("无法找到 Python 或 main.py，请重新选择目录。");
-        process.StartInfo = Launch.Plan(bundle, options, profile);
         if (!Launch.Available(options.Port)) throw new IOException($"本机端口 {options.Port} 已占用或不可用，请更换端口。");
         Directory.CreateDirectory(Path.Combine(profile, "runtime"));
         // ComfyUI cleans its temp directory on startup. Two instances must never share it.
@@ -133,7 +144,12 @@ public sealed class Session : IDisposable
         {
             throw new IOException("无法锁定实例目录，请检查其他 KNComfy 窗口是否已启动此整合包。", ex);
         }
-        if (options.SeparateUser) Directory.CreateDirectory(Path.Combine(profile, "user"));
+        if (expected != null && new CoreManager(bundle, profile).Read().Active != expected.Active)
+            throw new IOException("其他窗口已更改核心版本。请重新扫描并核对启动设置。");
+        process.StartInfo = Launch.Plan(bundle, options, profile);
+        var args = process.StartInfo.ArgumentList;
+        var user = args.IndexOf("--user-directory");
+        if (user >= 0) Directory.CreateDirectory(args[user + 1]);
         void Output(object sender, DataReceivedEventArgs e) { if (e.Data != null) log(e.Data); }
         process.OutputDataReceived += Output;
         process.ErrorDataReceived += Output;

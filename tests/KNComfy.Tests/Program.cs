@@ -75,6 +75,8 @@ internal static class Program
             }
             Check(Snapshot(root) == before, "Scanning, settings and busy-port checks left all bundle files intact");
 
+            CatalogTests.Run(bundle, home, Check);
+            Check(Snapshot(root) == before, "Core switching and store browsing preserved the entire original fixture");
             if (args.Length >= 2 && args[0] == "--python") ProcessTest(bundle, home, args[1]);
             PluginTests.Run(bundle, home, Check);
             if (args.Contains("--render")) Render();
@@ -141,7 +143,9 @@ internal static class Program
         var window = new MainWindow();
         var body = (FrameworkElement)window.Content;
         var nav = (ListBox)window.FindName("Nav");
-        for (int i = 0; i < 5; i++)
+        ((ItemsControl)window.FindName("StoreList")).ItemsSource = CatalogTests.Samples();
+        ((ListBox)window.FindName("Releases")).ItemsSource = CatalogTests.Versions();
+        for (int i = 0; i < nav.Items.Count; i++)
         {
             nav.SelectedIndex = i;
             body.Measure(new Size(1060, 690));

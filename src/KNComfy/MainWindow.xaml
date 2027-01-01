@@ -106,14 +106,16 @@
                     <TextBlock FontSize="20" FontWeight="Bold" Margin="10,0,0,0" Text="KNComfy"/>
                 </StackPanel>
                 <StackPanel DockPanel.Dock="Bottom" Margin="10,0">
-                    <TextBlock Text="KNComfy   /   v0.2.0" Style="{StaticResource Hint}"/>
+                    <TextBlock Text="KNComfy   /   v0.3.0" Style="{StaticResource Hint}"/>
                     <TextBlock Text="本地管理 · Windows" Style="{StaticResource Hint}" Margin="0,5,0,0"/>
                 </StackPanel>
                 <ListBox Name="Nav" BorderThickness="0" Background="Transparent" SelectionChanged="Navigate"
                          ScrollViewer.HorizontalScrollBarVisibility="Disabled" FontSize="15">
                     <ListBoxItem><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Icon}" Text="&#xE80F;"/><TextBlock Text="工作台"/></StackPanel></ListBoxItem>
                     <ListBoxItem><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Icon}" Text="&#xE713;"/><TextBlock Text="启动设置"/></StackPanel></ListBoxItem>
+                    <ListBoxItem><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Icon}" Text="&#xE81C;"/><TextBlock Text="核心版本"/></StackPanel></ListBoxItem>
                     <ListBoxItem><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Icon}" Text="&#xE74C;"/><TextBlock Text="自定义节点"/></StackPanel></ListBoxItem>
+                    <ListBoxItem><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Icon}" Text="&#xE719;"/><TextBlock Text="插件商店"/></StackPanel></ListBoxItem>
                     <ListBoxItem><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Icon}" Text="&#xE90F;"/><TextBlock Text="环境诊断"/></StackPanel></ListBoxItem>
                     <ListBoxItem><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Icon}" Text="&#xE756;"/><TextBlock Text="运行日志"/></StackPanel></ListBoxItem>
                 </ListBox>
@@ -222,7 +224,7 @@
                                 <CheckBox Name="CpuVae" Content="在 CPU 上运行 VAE" Click="Edited"/>
                                 <CheckBox Name="SkipNodes" Content="启动时禁用所有自定义节点" Click="Edited"/>
                                 <TextBlock Style="{StaticResource Hint}" Text="不会改名或移动插件。取消勾选后，第三方节点可能自行联网、执行脚本或修改依赖。"/>
-                                <CheckBox Name="SeparateUser" Content="使用 KNComfy 独立用户目录" Click="Edited"/>
+                                <CheckBox Name="SeparateUser" Content="原整合包使用独立用户目录（独立核心始终隔离）" Click="Edited"/>
                                 <TextBlock Style="{StaticResource Hint}" Text="默认隔离工作流、设置和数据库。取消后可访问原有工作流，ComfyUI 也可能写入原用户目录。模型和输入输出目录始终共用。"/>
                             </StackPanel>
                         </Border>
@@ -239,6 +241,93 @@
                         </Border>
                     </StackPanel>
                 </ScrollViewer>
+                <DockPanel Name="Versions" Visibility="Collapsed">
+                    <Border DockPanel.Dock="Top" Style="{StaticResource Card}">
+                        <StackPanel>
+                            <DockPanel>
+                                <Button DockPanel.Dock="Right" Name="Upgrade" Style="{StaticResource Primary}" Content="更新至最新版" Click="UpgradeCore"/>
+                                <StackPanel>
+                                    <TextBlock Text="当前选择   /   ComfyUI" Style="{StaticResource Hint}"/>
+                                    <TextBlock Name="SelectedCore" FontSize="21" FontWeight="SemiBold" Margin="0,4,0,0" TextTrimming="CharacterEllipsis"/>
+                                </StackPanel>
+                            </DockPanel>
+                            <TextBlock Style="{StaticResource Hint}" Margin="0,12" Text="独立核心使用各自的工作流、设置和数据库。共用原 Python、插件、模型和输入输出目录，不自动修改依赖。"/>
+                            <StackPanel Orientation="Horizontal">
+                                <Button Name="RollbackButton" Click="RollbackCore" Content="回滚" Margin="0,0,10,0"/>
+                                <Button Name="OriginalButton" Click="OriginalCore" Content="恢复原整合包"/>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                    <DockPanel DockPanel.Dock="Top" Margin="0,18,0,10">
+                        <Button DockPanel.Dock="Right" Name="GetTags" Content="刷新版本" Click="RefreshReleases"/>
+                        <Button DockPanel.Dock="Right" Name="CancelCore" Content="取消操作" Click="CancelOperation" Margin="0,0,8,0"/>
+                        <TextBlock Text="正式版本" Style="{StaticResource Title}" Margin="0,0,18,0"/>
+                        <TextBox Name="CoreFilter" MaxLength="45" Margin="0,0,10,0" TextChanged="FilterReleases" ToolTip="按版本号或提交筛选" AutomationProperties.Name="筛选版本"/>
+                    </DockPanel>
+                    <TextBlock DockPanel.Dock="Top" Name="CoreStatus" TextWrapping="Wrap" Foreground="{StaticResource Accent}" Margin="0,0,0,9"/>
+                    <DockPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
+                        <Button DockPanel.Dock="Right" Name="SwitchButton" Style="{StaticResource Primary}" Click="SwitchCore" Content="切换版本"/>
+                        <TextBlock Name="SourceInfo" Style="{StaticResource Hint}" Margin="0,0,8,0"/>
+                    </DockPanel>
+                    <Border Style="{StaticResource Card}" Padding="8">
+                        <ListBox Name="Releases" Background="Transparent" BorderThickness="0" SelectionChanged="ReleaseSelected"
+                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="可选核心版本">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <Grid ToolTip="{Binding Release.Sha}">
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="145"/><ColumnDefinition/><ColumnDefinition Width="118"/></Grid.ColumnDefinitions>
+                                        <TextBlock Text="{Binding Release.Tag}" FontWeight="SemiBold"/>
+                                        <TextBlock Grid.Column="1" Text="{Binding Release.Short}" FontFamily="Consolas"/>
+                                        <TextBlock Grid.Column="2" Text="{Binding Status}" HorizontalAlignment="Right"/>
+                                    </Grid>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </Border>
+                </DockPanel>
+                <DockPanel Name="Store" Visibility="Collapsed">
+                    <Border DockPanel.Dock="Top" Style="{StaticResource Card}" Padding="16,14">
+                        <StackPanel>
+                            <DockPanel>
+                                <Button DockPanel.Dock="Right" Click="SearchStore" Content="搜索" Style="{StaticResource Primary}" MinWidth="86"/>
+                                <TextBlock Style="{StaticResource Title}" Text="Comfy Registry" Margin="0,0,14,0"/>
+                                <TextBox Name="Query" Margin="0,0,10,0" MaxLength="120" KeyDown="QueryKey" ToolTip="按插件名称或关键词搜索，留空浏览目录" AutomationProperties.Name="搜索在线插件"/>
+                            </DockPanel>
+                            <TextBlock Style="{StaticResource Hint}" Margin="0,10,0,0" Text="安装作者仓库的默认分支，可能与 Registry 标注版本不同。请核对仓库地址。"/>
+                            <CheckBox Name="WithPackages" Margin="0,10,0,0" FontSize="13" Content="同时安装 requirements.txt 依赖（仅 PyPI wheel，独立目录）"/>
+                        </StackPanel>
+                    </Border>
+                    <DockPanel DockPanel.Dock="Top" Margin="0,12">
+                        <Button DockPanel.Dock="Right" Name="NextPage" Content="下一页" Click="PageStore" Tag="1"/>
+                        <Button DockPanel.Dock="Right" Name="PrevPage" Content="上一页" Click="PageStore" Tag="-1" Margin="0,0,8,0"/>
+                        <Button DockPanel.Dock="Right" Name="CancelStore" Content="取消操作" Click="CancelOperation" Margin="0,0,8,0"/>
+                        <TextBlock Name="PageInfo" Style="{StaticResource Hint}" Margin="0,0,10,0"/>
+                    </DockPanel>
+                    <TextBlock DockPanel.Dock="Top" Name="StoreStatus" TextWrapping="Wrap" Foreground="{StaticResource Accent}" Margin="0,0,0,10"/>
+                    <ScrollViewer Name="StoreScroll" VerticalScrollBarVisibility="Auto">
+                        <ItemsControl Name="StoreList">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Style="{StaticResource Card}" Margin="0,0,4,10" Padding="17,14">
+                                        <StackPanel>
+                                            <DockPanel>
+                                                <Grid DockPanel.Dock="Right" Margin="12,0,0,0" IsEnabled="{Binding CanManage, RelativeSource={RelativeSource AncestorType=Window}}">
+                                                    <Button Content="{Binding Label}" IsEnabled="{Binding Available}" Click="InstallStore" MinWidth="102" Style="{StaticResource Primary}"/>
+                                                </Grid>
+                                                <StackPanel>
+                                                    <TextBlock Text="{Binding Name}" Style="{StaticResource Title}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}"/>
+                                                    <TextBlock Text="{Binding Note}" Style="{StaticResource Hint}" Margin="0,5,0,0"/>
+                                                </StackPanel>
+                                            </DockPanel>
+                                            <TextBlock Text="{Binding Description}" TextWrapping="Wrap" MaxHeight="42" TextTrimming="CharacterEllipsis" Margin="0,9,0,7" ToolTip="{Binding Description}"/>
+                                            <TextBlock Text="{Binding Source}" Foreground="#91CCC1" TextTrimming="CharacterEllipsis" FontSize="13" ToolTip="{Binding Source}"/>
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </DockPanel>
                 <DockPanel Name="Nodes" Visibility="Collapsed">
                     <Border DockPanel.Dock="Top" Style="{StaticResource Card}" Padding="16,12">
                         <StackPanel>

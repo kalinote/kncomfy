@@ -80,7 +80,14 @@ public static class Layers
     public static async Task<string> InstallAsync(Bundle b, NodeInfo node, string profile, CancellationToken token)
     {
         using var guard = new PluginManager(b, profile).Acquire();
-        if (!b.Nodes.Contains(node) || !node.HasRequirements || node.Disabled ||
+        if (!b.Nodes.Contains(node)) throw new IOException("请先重新扫描节点。");
+        return await InstallLockedAsync(b, node, profile, token);
+    }
+
+    // The caller holds the profile lock. During a store install the node is still in staging.
+    internal static async Task<string> InstallLockedAsync(Bundle b, NodeInfo node, string profile, CancellationToken token)
+    {
+        if (!node.HasRequirements || node.Disabled ||
             File.GetAttributes(node.DirectoryPath).HasFlag(FileAttributes.ReparsePoint))
             throw new IOException("请先启用节点并重新扫描。");
         var declarations = Requirements(node);
@@ -88,13 +95,24 @@ public static class Layers
         var target = DependencyDir(b, node);
         var storage = Path.GetDirectoryName(target)!;
         var job = Path.Combine(storage, Guid.NewGuid().ToString("N"));
-        var packages = Path.Combine(job, "packages");
         Directory.CreateDirectory(job);
-        Directory.CreateDirectory(Path.Combine(profile, "runtime"));
+        try { return await InstallWheelsAsync(b, profile, declarations, job, target, token); }
+        finally
+        {
+            try { Directory.Delete(job, true); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+    }
+
+    static async Task<string> InstallWheelsAsync(Bundle b, string profile, string[] declarations, string job,
+        string target, CancellationToken token)
+    {
+        var packages = Path.Combine(job, "packages");
         async Task Pip(params string[] arguments)
         {
             var info = Launch.Plan(b, new(SkipNodes: false), profile);
             info.WorkingDirectory = job;
+            info.Environment["TEMP"] = info.Environment["TMP"] = job;
             info.ArgumentList.Clear();
             info.Environment["PIP_CONFIG_FILE"] = "NUL";
             foreach (var a in new[] { "-B", "-s", "-m", "pip", "--isolated", "--no-input", "--disable-pip-version-check",
