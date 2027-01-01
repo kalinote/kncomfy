@@ -1,0 +1,156 @@
+using KNComfy;
+using System.IO;
+using System.Net;
+using System.Net.Sockets;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+
+internal static class Program
+{
+    static void Check(bool condition, string name)
+    {
+        if (!condition) throw new Exception(name);
+        Console.WriteLine($"PASS  {name}");
+    }
+
+    [STAThread]
+    static void Main(string[] args)
+    {
+        var scratch = Directory.CreateTempSubdirectory("kncomfy-tests-").FullName;
+        try
+        {
+            var root = Path.Combine(scratch, "离线 测试");
+            var core = Path.Combine(root, "ComfyUI");
+            var home = Path.Combine(scratch, "profiles");
+            var profiles = new ProfileStore(home);
+            void Put(string path, string value)
+            {
+                path = Path.Combine(root, path);
+                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                File.WriteAllText(path, value);
+            }
+
+            Check(!Bundle.Scan(root).Ready, "Missing environment");
+            Put(".app_path", "../outside");
+            Put("../outside/main.py", "");
+            Check(!Bundle.Scan(root).Ready && Bundle.Scan(root).Core == core, "Ignore escaping path hint");
+            Put("ComfyUI/main.py", "# test");
+            Put("ComfyUI/comfyui_version.py", "__version__ = \"0.50.0\"");
+            Put("python_embeded/python.exe", "");
+            Put("python_embeded/Lib/site-packages/torch/version.py", "__version__ = '2.8.0+cu129'");
+            Put("ComfyUI/custom_nodes/example/.git/config", "url = https://name:private@example.org/project/repo.git");
+            Put("ComfyUI/custom_nodes/example/prestartup_script.py", "raise Exception()");
+            Put("ComfyUI/custom_nodes/__pycache__/ignore", "");
+            Put(".launcher/preference.json", "bad json");
+            Check(!Bundle.Scan(root).LegacyCpuVae, "Malformed legacy settings");
+            Put(".launcher/preference.json", """{"args":{"cpu_vae":true,"port":9000}}""");
+            var before = Snapshot(root);
+            var bundle = Bundle.Scan(core);
+            Check(bundle.Ready && bundle.Root == root && bundle.Version == "0.50.0" && bundle.Torch == "2.8.0+cu129", "Bundle and portable Python");
+            Check(bundle.Nodes.Count == 1 && bundle.Nodes[0].Source == "example.org" && bundle.Nodes[0].Scripts == "prestartup_script.py", "No URL credentials or cache folders");
+            var defaults = profiles.Load(bundle);
+            Check(defaults == new Options(CpuVae: true), "Legacy CPU VAE only");
+            var plan = Launch.Plan(bundle, defaults, home);
+            Check(plan.ArgumentList.Contains("--disable-all-custom-nodes") && plan.ArgumentList.Contains("--user-directory") &&
+                  plan.ArgumentList.Contains("127.0.0.1") && plan.ArgumentList.Contains("--cpu-vae") &&
+                  plan.WorkingDirectory == core && !plan.Environment.ContainsKey("PYTHONPATH") &&
+                  !plan.Environment.ContainsKey("SITE_ENHANCED_EXPERIENCE_OPTS"), "Protected launch plan");
+            var changed = new Options(9001, 4, false, false, false);
+            profiles.Save(bundle, changed);
+            var changedPlan = Launch.Plan(bundle, profiles.Load(bundle), home);
+            Check(profiles.Load(bundle) == changed && changedPlan.ArgumentList.Contains("--cpu") &&
+                !changedPlan.ArgumentList.Contains("--disable-all-custom-nodes") && !changedPlan.ArgumentList.Contains("--user-directory"), "Independent saved profile");
+            Check(!new Options(65536).Valid && !new Options(0).Valid && !new Options(Memory: -1).Valid, "Invalid port and memory mode");
+            using (var listener = new TcpListener(IPAddress.Loopback, 0))
+            {
+                listener.Start();
+                var busy = ((IPEndPoint)listener.LocalEndpoint).Port;
+                using var session = new Session();
+                bool rejected = false;
+                try { session.Start(bundle, new(busy), home, Console.WriteLine); }
+                catch (IOException ex) { rejected = ex.Message.Contains(busy.ToString()); }
+                Check(rejected && listener.Server.IsBound, "Do not take over or kill a busy port");
+            }
+            Check(Snapshot(root) == before, "Scanning, settings and busy-port checks left all bundle files intact");
+
+            if (args.Length >= 2 && args[0] == "--python") ProcessTest(bundle, home, args[1]);
+            if (args.Contains("--render")) Render();
+        }
+        finally { Directory.Delete(scratch, true); }
+    }
+
+    static string Snapshot(string root) => string.Join('|', Directory.GetFiles(root, "*", SearchOption.AllDirectories)
+        .Order().Select(f => f + ":" + Convert.ToHexString(File.ReadAllBytes(f))));
+
+    static void ProcessTest(Bundle bundle, string home, string interpreter)
+    {
+        // Never invoke the test target's bundled Python or any real custom nodes.
+        File.WriteAllText(bundle.Entry, """
+            import sys, http.server
+            assert '--disable-all-custom-nodes' in sys.argv
+            assert '--user-directory' in sys.argv
+            port = int(sys.argv[sys.argv.index('--port')+1])
+            class Handler(http.server.BaseHTTPRequestHandler):
+                def do_GET(self):
+                    self.send_response(200)
+                    self.send_header('Content-Type','application/json')
+                    self.end_headers()
+                    self.wfile.write(b'{}')
+            server = http.server.HTTPServer(('127.0.0.1',port), Handler)
+            print('ready')
+            server.serve_forever()
+            """);
+        using var temp = new TcpListener(IPAddress.Loopback, 0);
+        temp.Start();
+        var port = ((IPEndPoint)temp.LocalEndpoint).Port;
+        temp.Stop();
+        using var session = new Session();
+        using var ready = new ManualResetEventSlim();
+        var snapshot = Snapshot(bundle.Root);
+        try
+        {
+            session.Start(bundle with { Python = Path.GetFullPath(interpreter) }, new(port), home,
+                line => { Console.WriteLine(line); if (line == "ready") ready.Set(); });
+            Check(ready.Wait(10000) && session.Running && !Launch.Available(port), "Temporary server started and logs received");
+            using var other = new Session();
+            using var nextPort = new TcpListener(IPAddress.Loopback, 0);
+            nextPort.Start();
+            var available = ((IPEndPoint)nextPort.LocalEndpoint).Port;
+            nextPort.Stop();
+            bool locked = false;
+            try { other.Start(bundle, new(available), home, Console.WriteLine); }
+            catch (IOException ex) { locked = ex.Message.Contains("锁定"); }
+            Check(locked && session.Running, "Reject duplicate instance on another port");
+        }
+        finally { session.Stop(); }
+        Check(SpinWait.SpinUntil(() => !session.Running && Launch.Available(port), 5000), "Stopped owned process and released port");
+        Check(Snapshot(bundle.Root) == snapshot, "Server smoke test left fixture unchanged");
+    }
+
+    static void Render()
+    {
+        var app = new Application();
+        var window = new MainWindow();
+        var body = (FrameworkElement)window.Content;
+        var nav = (ListBox)window.FindName("Nav");
+        for (int i = 0; i < 5; i++)
+        {
+            nav.SelectedIndex = i;
+            body.Measure(new Size(1060, 690));
+            body.Arrange(new Rect(0, 0, 1060, 690));
+            body.UpdateLayout();
+            var bitmap = new RenderTargetBitmap(1060, 690, 96, 96, PixelFormats.Pbgra32);
+            bitmap.Render(body);
+            var encoder = new PngBitmapEncoder();
+            encoder.Frames.Add(BitmapFrame.Create(bitmap));
+            Directory.CreateDirectory(".dev");
+            using var file = File.Create($".dev/page-{i}.png");
+            encoder.Save(file);
+        }
+        Console.WriteLine($"Detected {((TextBlock)window.FindName("CoreVersion")).Text} / {((TextBlock)window.FindName("PythonVersion")).Text} / {((TextBlock)window.FindName("TorchVersion")).Text} / nodes {((TextBlock)window.FindName("NodeCount")).Text}");
+        window.Close();
+        app.Shutdown();
+    }
+}

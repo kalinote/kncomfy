@@ -1,0 +1,152 @@
+using System.Diagnostics;
+using System.IO;
+using System.Net;
+using System.Net.Sockets;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+
+namespace KNComfy;
+
+public record Options(int Port = 8188, int Memory = 0, bool CpuVae = false,
+    bool SkipNodes = true, bool SeparateUser = true)
+{
+    public bool Valid => Port is >= 1 and <= 65535 && Memory is >= 0 and <= 4;
+    public string Address => $"http://127.0.0.1:{Port}/";
+}
+
+public sealed class ProfileStore(string home)
+{
+    public static string DefaultHome => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "KNComfy");
+
+    public string Folder(Bundle bundle)
+    {
+        var id = SHA256.HashData(Encoding.UTF8.GetBytes(bundle.Core.ToUpperInvariant()));
+        return Path.Combine(home, Convert.ToHexString(id)[..16]);
+    }
+
+    public Options Load(Bundle bundle)
+    {
+        var file = Path.Combine(Folder(bundle), "settings.json");
+        try
+        {
+            if (File.Exists(file) && JsonSerializer.Deserialize<Options>(File.ReadAllText(file)) is { Valid: true } saved)
+                return saved;
+        }
+        catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException) { }
+        return new(CpuVae: bundle.LegacyCpuVae);
+    }
+
+    public void Save(Bundle bundle, Options options)
+    {
+        if (!options.Valid) throw new ArgumentOutOfRangeException(nameof(options));
+        var dir = Directory.CreateDirectory(Folder(bundle)).FullName;
+        var tmp = Path.Combine(dir, Guid.NewGuid() + ".tmp");
+        File.WriteAllText(tmp, JsonSerializer.Serialize(options));
+        File.Move(tmp, Path.Combine(dir, "settings.json"), true);
+    }
+}
+
+public static class Launch
+{
+    public static ProcessStartInfo Plan(Bundle bundle, Options options, string profile)
+    {
+        if (!options.Valid) throw new ArgumentOutOfRangeException(nameof(options));
+        var info = new ProcessStartInfo(bundle.Python)
+        {
+            WorkingDirectory = bundle.Core, UseShellExecute = false, CreateNoWindow = true,
+            RedirectStandardOutput = true, RedirectStandardError = true,
+            StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8
+        };
+        // Avoid inherited launcher hooks, Python search paths, pip configuration, proxy credentials and API keys.
+        info.Environment.Clear();
+        foreach (var name in new[] { "SystemRoot", "WINDIR", "SystemDrive", "ComSpec", "PATHEXT",
+            "USERPROFILE", "USERNAME", "APPDATA", "LOCALAPPDATA", "ProgramData", "PUBLIC", "ProgramFiles",
+            "ProgramFiles(x86)", "ProgramW6432", "PROCESSOR_ARCHITECTURE", "NUMBER_OF_PROCESSORS", "CUDA_PATH" })
+            if (Environment.GetEnvironmentVariable(name) is string value) info.Environment[name] = value;
+
+        var dir = Path.GetDirectoryName(bundle.Python)!;
+        info.Environment["PATH"] = string.Join(';', dir, Path.Combine(dir, "Scripts"),
+            Environment.SystemDirectory, Environment.GetFolderPath(Environment.SpecialFolder.Windows));
+        info.Environment["TEMP"] = info.Environment["TMP"] = Path.Combine(profile, "runtime");
+        info.Environment["PYTHONUTF8"] = "1";
+        info.Environment["PYTHONIOENCODING"] = "utf-8";
+        info.Environment["PYTHONDONTWRITEBYTECODE"] = "1";
+        info.Environment["PIP_DISABLE_PIP_VERSION_CHECK"] = "1";
+        var args = info.ArgumentList;
+        foreach (var arg in new[] { "-B", "-s", "-u", "main.py", "--listen", "127.0.0.1", "--port",
+            options.Port.ToString(), "--disable-auto-launch", "--temp-directory", Path.Combine(profile, "runtime") })
+            args.Add(arg);
+        if (options.SeparateUser)
+        {
+            args.Add("--user-directory");
+            args.Add(Path.Combine(profile, "user"));
+        }
+        if (options.SkipNodes) args.Add("--disable-all-custom-nodes");
+        if (options.CpuVae) args.Add("--cpu-vae");
+        if (options.Memory != 0) args.Add(new[] { "", "--lowvram", "--novram", "--highvram", "--cpu" }[options.Memory]);
+        return info;
+    }
+
+    public static string Preview(ProcessStartInfo info) =>
+        string.Join(' ', info.ArgumentList.Prepend(info.FileName).Select(s => s.Contains(' ') ? $"\"{s}\"" : s));
+
+    public static bool Available(int port)
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, port);
+        try { listener.ExclusiveAddressUse = true; listener.Start(); return true; }
+        catch (SocketException) { return false; }
+    }
+}
+
+// Own only the process started here. No lookup or termination by name/port.
+public sealed class Session : IDisposable
+{
+    private readonly Process process = new();
+    private FileStream? profileLock;
+    private bool started;
+    public bool Running => started && !process.HasExited;
+    public int ExitCode => process.ExitCode;
+    public int Id => process.Id;
+
+    public void Start(Bundle bundle, Options options, string profile, Action<string> log)
+    {
+        if (started) throw new InvalidOperationException("请先结束当前会话。");
+        if (!bundle.Ready) throw new FileNotFoundException("无法找到 Python 或 main.py，请重新选择目录。");
+        process.StartInfo = Launch.Plan(bundle, options, profile);
+        if (!Launch.Available(options.Port)) throw new IOException($"本机端口 {options.Port} 已占用或不可用，请更换端口。");
+        Directory.CreateDirectory(Path.Combine(profile, "runtime"));
+        // ComfyUI cleans its temp directory on startup. Two instances must never share it.
+        try
+        {
+            profileLock = File.Open(Path.Combine(profile, "session.lock"), FileMode.OpenOrCreate,
+                FileAccess.ReadWrite, FileShare.None);
+        }
+        catch (IOException ex)
+        {
+            throw new IOException("无法锁定实例目录，请检查其他 KNComfy 窗口是否已启动此整合包。", ex);
+        }
+        if (options.SeparateUser) Directory.CreateDirectory(Path.Combine(profile, "user"));
+        void Output(object sender, DataReceivedEventArgs e) { if (e.Data != null) log(e.Data); }
+        process.OutputDataReceived += Output;
+        process.ErrorDataReceived += Output;
+        started = process.Start();
+        if (!started) throw new InvalidOperationException("无法创建 Python 进程。");
+        try { process.BeginOutputReadLine(); process.BeginErrorReadLine(); }
+        catch { Stop(); throw; }
+    }
+
+    public void Stop()
+    {
+        if (!Running) return;
+        try { process.Kill(entireProcessTree: true); }
+        catch (InvalidOperationException) when (!Running) { }
+    }
+
+    public void Dispose()
+    {
+        process.Dispose();
+        profileLock?.Dispose();
+    }
+}

@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="src/KNComfy/KNComfy.csproj" />
+  <Project Path="tests/KNComfy.Tests/KNComfy.Tests.csproj" />
+</Solution>
