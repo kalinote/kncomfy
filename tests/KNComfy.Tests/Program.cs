@@ -40,7 +40,7 @@ internal static class Program
             Put("ComfyUI/comfyui_version.py", "__version__ = \"0.50.0\"");
             Put("python_embeded/python.exe", "");
             Put("python_embeded/Lib/site-packages/torch/version.py", "__version__ = '2.8.0+cu129'");
-            Put("ComfyUI/custom_nodes/example/.git/config", "url = https://name:private@example.org/project/repo.git");
+            Put("ComfyUI/custom_nodes/example/.git/config", "[remote \"origin\"]\nurl = https://name:private@example.org/project/repo.git");
             Put("ComfyUI/custom_nodes/example/prestartup_script.py", "raise Exception()");
             Put("ComfyUI/custom_nodes/__pycache__/ignore", "");
             Put(".launcher/preference.json", "bad json");
@@ -76,9 +76,15 @@ internal static class Program
             Check(Snapshot(root) == before, "Scanning, settings and busy-port checks left all bundle files intact");
 
             if (args.Length >= 2 && args[0] == "--python") ProcessTest(bundle, home, args[1]);
+            PluginTests.Run(bundle, home, Check);
             if (args.Contains("--render")) Render();
         }
-        finally { Directory.Delete(scratch, true); }
+        finally
+        {
+            foreach (var f in Directory.EnumerateFiles(scratch, "*", SearchOption.AllDirectories))
+                File.SetAttributes(f, FileAttributes.Normal);
+            Directory.Delete(scratch, true);
+        }
     }
 
     static string Snapshot(string root) => string.Join('|', Directory.GetFiles(root, "*", SearchOption.AllDirectories)

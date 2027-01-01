@@ -6,6 +6,7 @@
 !/LICENSE
 !/global.json
 !/build.ps1
+!/Install-Compatibility.ps1
 !/KNComfy.slnx
 !/src/
 !/src/KNComfy/

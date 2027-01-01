@@ -74,6 +74,12 @@ public static class Launch
         info.Environment["PYTHONIOENCODING"] = "utf-8";
         info.Environment["PYTHONDONTWRITEBYTECODE"] = "1";
         info.Environment["PIP_DISABLE_PIP_VERSION_CHECK"] = "1";
+        if (PluginManager.Git is { } git)
+        {
+            info.Environment["GIT_PYTHON_GIT_EXECUTABLE"] = git;
+            info.Environment["PATH"] += ";" + Path.GetDirectoryName(git);
+        }
+        if (!options.SkipNodes) Layers.Apply(bundle, info);
         var args = info.ArgumentList;
         foreach (var arg in new[] { "-B", "-s", "-u", "main.py", "--listen", "127.0.0.1", "--port",
             options.Port.ToString(), "--disable-auto-launch", "--temp-directory", Path.Combine(profile, "runtime") })

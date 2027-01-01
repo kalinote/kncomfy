@@ -51,14 +51,15 @@ public partial class MainWindow : Window
     private void SettingsClick(object sender, RoutedEventArgs e) => Nav.SelectedIndex = 1;
     private void DiagnosticsClick(object sender, RoutedEventArgs e) => Nav.SelectedIndex = 3;
 
-    private void LoadBundle(string path)
+    private void LoadBundle(string path, bool preserveSettings = false)
     {
-        if (session != null) return;
+        if (session != null || operation != null) return;
         loading = true;
         try
         {
             var result = Bundle.Scan(path);
-            var saved = profiles.Load(result);
+            var saved = preserveSettings ? Current() ?? profiles.Load(result) : profiles.Load(result);
+            if (bundle?.Core != result.Core) importFailures.Clear();
             bundle = result;
             Port.Text = saved.Port.ToString();
             Memory.SelectedIndex = saved.Memory;
@@ -71,15 +72,17 @@ public partial class MainWindow : Window
             RootText.Text = result.Root;
             WorkDir.Text = "工作目录  " + result.Core;
             NodeCount.Text = result.Nodes.Count.ToString();
-            Search.Clear();
+            if (!preserveSettings) Search.Clear();
             FilterNodes(this, null);
             State.Text = result.Ready ? "就绪  ·  未启动" : "未找到完整环境";
             Write($"扫描完成  {result.Core}  ·  {result.Nodes.Count} 个节点目录");
+            RefreshBackups();
         }
         catch (Exception ex) { Error(ex); }
         finally { loading = false; }
         UpdatePreview();
         Checks();
+        ManagementState();
     }
 
     private Options? Current()
@@ -90,7 +93,7 @@ public partial class MainWindow : Window
 
     private void Edited(object sender, RoutedEventArgs e)
     {
-        if (!loading) UpdatePreview();
+        if (!loading) { UpdatePreview(); ManagementState(); }
     }
 
     private void UpdatePreview()
@@ -104,7 +107,16 @@ public partial class MainWindow : Window
             Command.Text = SettingStatus.Text = Summary.Text = "请输入 1 到 65535 之间的端口。";
             return;
         }
-        Command.Text = Launch.Preview(Launch.Plan(bundle, options, profiles.Folder(bundle)));
+        try
+        {
+            Command.Text = Launch.Preview(Launch.Plan(bundle, options, profiles.Folder(bundle)));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            Command.Text = SettingStatus.Text = Summary.Text = ex.Message;
+            Power.IsEnabled = session != null;
+            return;
+        }
         var nodes = options.SkipNodes ? "禁用节点" : "加载节点";
         var user = options.SeparateUser ? "独立用户目录" : "原用户目录";
         Summary.Text = bundle.Ready ? $"127.0.0.1:{options.Port}   ·   {nodes}   ·   {user}" : "请检查 Python 与 ComfyUI 目录，或重新选择整合包。";
@@ -127,6 +139,7 @@ public partial class MainWindow : Window
     {
         if (bundle == null) return;
         var items = new List<Finding>(bundle.Findings);
+        foreach (var failure in importFailures) items.Insert(0, new("加载失败 · " + failure, "请在运行日志中检查导入错误或缺少的依赖。", true));
         var port = Current()?.Port;
         bool ok = port.HasValue && (session != null || Launch.Available(port.Value));
         var msg = port == null ? "端口无效" : session != null ? "当前会话使用此端口" : ok ? "可用" : "被占用或不可用，请修改启动设置";
@@ -141,12 +154,13 @@ public partial class MainWindow : Window
         if (bundle == null) return;
         var term = Search.Text.Trim();
         var matched = bundle.Nodes.Where(item => $"{item.Name} {item.Source} {item.Scripts}".Contains(term, StringComparison.OrdinalIgnoreCase)).ToList();
-        Found.Text = $"{matched.Count} / {bundle.Nodes.Count} 个目录    ·    可搜索名称、来源或脚本";
+        Found.Text = $"{matched.Count} / {bundle.Nodes.Count} 个目录    ·    {bundle.Nodes.Count(n => n.Disabled)} 个已禁用    ·    可搜索名称、来源或脚本";
         NodeList.ItemsSource = matched;
     }
 
     private void ToggleRun(object sender, RoutedEventArgs e)
     {
+        if (operation != null) return;
         if (session != null)
         {
             if (ConfirmStop()) Stop();
@@ -160,11 +174,12 @@ public partial class MainWindow : Window
         try
         {
             Write("准备启动  " + Command.Text);
-            run.Start(bundle, options, profiles.Folder(bundle), line => Dispatcher.InvokeAsync(() => Write(line)));
+            importFailures.Clear();
+            run.Start(bundle, options, profiles.Folder(bundle), line => Dispatcher.InvokeAsync(() => ReceiveLog(run, line)));
             session = run;
             active = options;
             stopping = false;
-            Pick.IsEnabled = Rescan.IsEnabled = OptionsPanel.IsEnabled = false;
+            ManagementState();
             Power.Content = "停止实例";
             State.Text = $"正在启动  ·  PID {run.Id}";
             UpdatePreview();
@@ -190,18 +205,19 @@ public partial class MainWindow : Window
             Browser.IsEnabled = false;
             UpdatePreview();
             Checks();
+            ManagementState();
             return;
         }
         if (probing || Browser.IsEnabled || stopping) return;
         probing = true;
         try
         {
-            using var response = await probe.GetAsync(active.Address + "system_stats", HttpCompletionOption.ResponseHeadersRead);
+            using var response = await probe.GetAsync(active.Address + "api/system_stats", HttpCompletionOption.ResponseHeadersRead);
             if (session == run && run.Running && !stopping && response.IsSuccessStatusCode &&
                 response.Content.Headers.ContentType?.MediaType == "application/json")
             {
                 Browser.IsEnabled = true;
-                State.Text = $"运行中  ·  PID {run.Id}";
+                State.Text = importFailures.Count == 0 ? $"运行中  ·  PID {run.Id}" : $"运行中  ·  {importFailures.Count} 个插件加载失败";
                 Write("服务已就绪，可以打开网页。");
             }
         }
@@ -228,6 +244,12 @@ public partial class MainWindow : Window
 
     private void OnClosing(object? sender, CancelEventArgs e)
     {
+        if (operation != null)
+        {
+            e.Cancel = true;
+            MessageBox.Show(this, "插件操作进行中，请等待完成或先取消操作。", "KNComfy");
+            return;
+        }
         if (session != null && (!ConfirmStop() || !Stop())) { e.Cancel = true; return; }
         timer.Stop();
         session?.Dispose();
