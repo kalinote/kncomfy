@@ -20,22 +20,28 @@ public sealed class ProfileStore(string home)
     public static string DefaultHome => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "KNComfy");
 
-    public string Folder(Bundle bundle)
+    public string Folder(Bundle bundle) => Folder(bundle.Core);
+
+    string Folder(string core)
     {
-        var id = SHA256.HashData(Encoding.UTF8.GetBytes(bundle.Core.ToUpperInvariant()));
+        var id = SHA256.HashData(Encoding.UTF8.GetBytes(core.ToUpperInvariant()));
         return Path.Combine(home, Convert.ToHexString(id)[..16]);
     }
 
-    public Options Load(Bundle bundle)
+    internal int SavedPort(string root) => Load(Bundle.Locate(root).Core, false).Port;
+
+    public Options Load(Bundle bundle) => Load(bundle.Core, bundle.LegacyCpuVae);
+
+    Options Load(string core, bool legacyCpuVae)
     {
-        var file = Path.Combine(Folder(bundle), "settings.json");
+        var file = Path.Combine(Folder(core), "settings.json");
         try
         {
             if (File.Exists(file) && JsonSerializer.Deserialize<Options>(File.ReadAllText(file)) is { Valid: true } saved)
                 return saved;
         }
         catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException) { }
-        return new(CpuVae: bundle.LegacyCpuVae);
+        return new(CpuVae: legacyCpuVae);
     }
 
     public void Save(Bundle bundle, Options options)
@@ -109,6 +115,11 @@ public static class Launch
                 args.Add(extra);
             }
         }
+        if (new ModelSharing(bundle, profile).Roots().Count > 0)
+        {
+            args.Add("--extra-model-paths-config");
+            args.Add(ModelSharing.Config(profile));
+        }
         if (options.SeparateUser || target.Release != null)
         {
             args.Add("--user-directory");
@@ -116,7 +127,7 @@ public static class Launch
         }
         if (options.SkipNodes) args.Add("--disable-all-custom-nodes");
         if (options.CpuVae) args.Add("--cpu-vae");
-        if (runtime?.Spec.Build == "cpu") args.Add("--cpu");
+        if (runtime?.Spec.Build == "cpu" || runtime == null && bundle.Torch.EndsWith("+cpu")) args.Add("--cpu");
         else if (options.Memory != 0) args.Add(new[] { "", "--lowvram", "--novram", "--highvram", "--cpu" }[options.Memory]);
         return info;
     }

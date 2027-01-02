@@ -19,20 +19,28 @@ public partial class MainWindow : Window
     private Session? session;
     private Options? active;
     private bool loading, probing, stopping;
-    private readonly string[] headings = ["工作台", "启动设置", "核心版本", "运行环境", "自定义节点", "插件商店", "环境诊断", "运行日志"];
+    private readonly string[] headings = ["工作台", "启动设置", "核心版本", "运行环境", "自定义节点", "插件商店", "环境诊断", "运行日志", "实例管理"];
     private UIElement[] pages = [];
 
-    public MainWindow()
+    public MainWindow() : this(null) { }
+
+    private MainWindow(string? root)
     {
         InitializeComponent();
         BrandImage.Source = Icon is System.Windows.Media.Imaging.BitmapFrame { Decoder: { } decoder }
             ? decoder.Frames.MaxBy(frame => frame.PixelWidth) : Icon;
-        pages = [Home, Settings, Versions, Runtimes, Nodes, Store, Diagnostics, Logs];
+        pages = [Home, Settings, Versions, Runtimes, Nodes, Store, Diagnostics, Logs, Instances];
         SetupRuntimeChoices();
+        SetupInstaller();
         Nav.SelectedIndex = 0;
         timer.Tick += Poll;
         Power.IsEnabled = false;
-        LoadBundle(Bundle.Discover(AppContext.BaseDirectory));
+        var path = root ?? Bundle.Discover(AppContext.BaseDirectory);
+        if (root == null)
+            try { path = instances.Startup(path); }
+            catch (Exception ex) { Write(ex.Message); }
+        LoadBundle(path);
+        if (bundle?.Ready != true) ShowInstances(this, new RoutedEventArgs());
     }
 
     private void Navigate(object sender, SelectionChangedEventArgs e)
@@ -41,6 +49,7 @@ public partial class MainWindow : Window
         Heading.Text = headings[Nav.SelectedIndex];
         for (var i = 0; i < pages.Length; i++) pages[i].Visibility = i == Nav.SelectedIndex ? Visibility.Visible : Visibility.Collapsed;
         var page = pages[Nav.SelectedIndex];
+        if (page == Instances) RefreshInstances();
         if (page == Diagnostics) Checks();
         if (page == Logs) Log.ScrollToEnd();
         if (IsLoaded && page == Versions && remote.Count == 0) _ = FetchReleases();
@@ -50,7 +59,7 @@ public partial class MainWindow : Window
     private void Choose(object sender, RoutedEventArgs e)
     {
         var pick = new OpenFolderDialog { Title = "选择整合包根目录或 ComfyUI 目录" };
-        if (pick.ShowDialog(this) == true) LoadBundle(pick.FolderName);
+        if (pick.ShowDialog(this) == true) ActivateInstance(pick.FolderName);
     }
 
     private void Refresh(object sender, RoutedEventArgs e) => LoadBundle(bundle?.Root ?? AppContext.BaseDirectory);
@@ -83,6 +92,7 @@ public partial class MainWindow : Window
             State.Text = result.Ready ? "就绪  ·  未启动" : "未找到完整环境";
             Write($"扫描完成  {result.Core}  ·  {result.Nodes.Count} 个节点目录");
             RefreshBackups();
+            RefreshInstances();
         }
         catch (Exception ex) { Error(ex); }
         finally { loading = false; }

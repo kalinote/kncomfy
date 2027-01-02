@@ -75,7 +75,8 @@ internal sealed class RuntimeInstaller(string profile, Action<string> report)
         return stdout.Trim();
     }
 
-    public async Task Install(string root, string core, RuntimeSpec spec, CancellationToken ct)
+    public async Task Install(string root, string core, RuntimeSpec spec, CancellationToken ct,
+        Func<string, string>? placePython = null)
     {
         if (!spec.Valid) throw new IOException("不支持的版本组合。");
         var req = Path.Combine(core, "requirements.txt");
@@ -88,7 +89,8 @@ internal sealed class RuntimeInstaller(string profile, Action<string> report)
         var zip = await cache.FetchAsync(new($"https://api.nuget.org/v3-flatcontainer/python/{spec.Python}/{name}"),
             name, RuntimeSpec.Packages[spec.Python], ct);
         ZipFile.ExtractToDirectory(zip, root);
-        var exe = Path.Combine(root, "tools", "python.exe");
+        var tools = Path.Combine(root, "tools");
+        var exe = Path.Combine(placePython?.Invoke(tools) ?? tools, "python.exe");
         var job = Directory.CreateDirectory(Path.Combine(root, "setup")).FullName;
         report("初始化独立 Python 和 pip");
         await Run(exe, job, ct, "-m", "ensurepip", "--default-pip");

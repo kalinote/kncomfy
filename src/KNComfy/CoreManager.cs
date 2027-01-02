@@ -42,7 +42,7 @@ public sealed class CoreManager(Bundle bundle, string profile)
         return tags.Values.OrderByDescending(x => x.Number).ToList();
     }
 
-    public Task<List<CoreRelease>> FetchAsync(CancellationToken token) => Task.Run(() =>
+    public static Task<List<CoreRelease>> FetchAsync(CancellationToken token) => Task.Run(() =>
     {
         var refs = PluginManager.Run(Path.GetDirectoryName(PluginManager.Git ??
             throw new IOException("未找到 Git for Windows。"))!, token, "ls-remote", "--tags", Upstream);
@@ -113,19 +113,25 @@ public sealed class CoreManager(Bundle bundle, string profile)
     public bool IsInstalled(CoreRelease release) => release.Valid &&
         File.Exists(Path.Combine(Location(release), ".git", "kncomfy-release"));
 
+    internal static void Clone(string stage, CoreRelease release, CancellationToken token)
+    {
+        if (!release.Valid) throw new ArgumentException("版本格式无效。");
+        PluginManager.Run(Path.GetDirectoryName(stage)!, token, "clone", "--depth", "1", "--single-branch", "--no-checkout",
+            "--no-recurse-submodules", "--branch", release.Tag, "--", Upstream, stage);
+        var remote = PluginManager.Run(stage, token, "rev-parse", "HEAD").Trim();
+        if (remote != release.Sha) throw new IOException("标签提交已变化，已停止。请重新获取版本。");
+        PluginManager.Run(stage, token, "checkout", "--detach", release.Sha);
+        File.WriteAllText(Path.Combine(stage, ".git", "kncomfy-release"), release.Tag);
+        CheckFiles(stage, release);
+    }
+
     void Download(CoreRelease release, CancellationToken token)
     {
         Directory.CreateDirectory(Storage);
         var stage = Path.Combine(Storage, "staging-" + Guid.NewGuid().ToString("N"));
         try
         {
-            PluginManager.Run(Storage, token, "clone", "--depth", "1", "--single-branch", "--no-checkout",
-                "--no-recurse-submodules", "--branch", release.Tag, "--", Upstream, stage);
-            var remote = PluginManager.Run(stage, token, "rev-parse", "HEAD").Trim();
-            if (remote != release.Sha) throw new IOException("标签提交已变化，已停止。请重新获取版本。");
-            PluginManager.Run(stage, token, "checkout", "--detach", release.Sha);
-            File.WriteAllText(Path.Combine(stage, ".git", "kncomfy-release"), release.Tag);
-            CheckFiles(stage, release);
+            Clone(stage, release, token);
             token.ThrowIfCancellationRequested();
             Directory.Move(stage, Location(release));
         }

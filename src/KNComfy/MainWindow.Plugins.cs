@@ -29,6 +29,7 @@ public partial class MainWindow
         CatalogHints();
         RuntimeState();
         OptionsPanel.IsEnabled = Pick.IsEnabled = Rescan.IsEnabled = idle;
+        InstanceState();
         if (operation != null) Power.IsEnabled = false;
         if (bundle != null)
         {

@@ -74,7 +74,7 @@ public record Bundle(string Root, string Core, string Python, string Version, st
         return new(NodeInfo.BaseName(Path.GetFileName(path)), path, source, scripts.Length == 0 ? "—" : string.Join("   ·   ", scripts));
     }
 
-    public static Bundle Scan(string selected)
+    internal static (string Root, string Core) Locate(string selected)
     {
         var root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(selected));
         var core = Path.Combine(root, "ComfyUI");
@@ -94,6 +94,12 @@ public record Bundle(string Root, string Core, string Python, string Version, st
                     core = Path.Combine(root, hint);
             }
         }
+        return (root, core);
+    }
+
+    public static Bundle Scan(string selected)
+    {
+        var (root, core) = Locate(selected);
         var candidates = new[] {
             Path.Combine(root,"python","python.exe"), Path.Combine(root,"python_embeded","python.exe"),
             Path.Combine(root,"python_embedded","python.exe"), Path.Combine(core,".venv","Scripts","python.exe"),

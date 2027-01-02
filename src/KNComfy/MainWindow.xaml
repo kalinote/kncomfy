@@ -94,6 +94,51 @@
             <Setter Property="FontSize" Value="17"/>
             <Setter Property="Width" Value="32"/>
         </Style>
+        <Style TargetType="ComboBox">
+            <Setter Property="Foreground" Value="#E3EBF1"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ComboBox">
+                        <Grid>
+                            <ToggleButton Focusable="False" IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}">
+                                <ToggleButton.Template>
+                                    <ControlTemplate TargetType="ToggleButton">
+                                        <Border Name="Frame" Background="#11181D" BorderBrush="#33424C" BorderThickness="1" CornerRadius="6">
+                                            <Path Data="M0,0 L4,4 8,0" Stroke="#AEC2CA" StrokeThickness="1.5" Margin="0,0,12,0" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Frame" Property="BorderBrush" Value="{StaticResource Accent}"/></Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </ToggleButton.Template>
+                            </ToggleButton>
+                            <ContentPresenter IsHitTestVisible="False" Margin="12,0,28,0" VerticalAlignment="Center" Content="{TemplateBinding SelectionBoxItem}" ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"/>
+                            <Popup Name="PART_Popup" Placement="Bottom" IsOpen="{TemplateBinding IsDropDownOpen}" AllowsTransparency="True">
+                                <Border Background="#202B32" BorderBrush="#33424C" BorderThickness="1" CornerRadius="6" Padding="4" MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}">
+                                    <ScrollViewer MaxHeight="235" VerticalScrollBarVisibility="Auto"><ItemsPresenter/></ScrollViewer>
+                                </Border>
+                            </Popup>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.55"/></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style TargetType="ComboBoxItem">
+            <Setter Property="Foreground" Value="#E3EBF1"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ComboBoxItem">
+                        <Border Name="Item" Background="Transparent" Padding="10,8" CornerRadius="4"><ContentPresenter/></Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="Item" Property="Background" Value="#275049"/></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </Window.Resources>
     <Grid Background="#101519">
         <Grid.ColumnDefinitions><ColumnDefinition Width="186"/><ColumnDefinition/></Grid.ColumnDefinitions>
@@ -104,7 +149,7 @@
                     <TextBlock FontSize="20" FontWeight="Bold" Margin="10,0,0,0" Text="KNComfy"/>
                 </StackPanel>
                 <StackPanel DockPanel.Dock="Bottom" Margin="10,0">
-                    <TextBlock Text="KNComfy   /   v0.5.0" Style="{StaticResource Hint}"/>
+                    <TextBlock Text="KNComfy   /   v0.6.0" Style="{StaticResource Hint}"/>
                     <TextBlock Text="本地管理 · Windows" Style="{StaticResource Hint}" Margin="0,5,0,0"/>
                 </StackPanel>
                 <ListBox Name="Nav" BorderThickness="0" Background="Transparent" SelectionChanged="Navigate"
@@ -117,6 +162,7 @@
                     <ListBoxItem><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Icon}" Text="&#xE719;"/><TextBlock Text="插件商店"/></StackPanel></ListBoxItem>
                     <ListBoxItem><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Icon}" Text="&#xE90F;"/><TextBlock Text="环境诊断"/></StackPanel></ListBoxItem>
                     <ListBoxItem><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Icon}" Text="&#xE756;"/><TextBlock Text="运行日志"/></StackPanel></ListBoxItem>
+                    <ListBoxItem><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Icon}" Text="&#xE8A9;"/><TextBlock Text="实例管理"/></StackPanel></ListBoxItem>
                 </ListBox>
             </DockPanel>
         </Border>
@@ -124,6 +170,8 @@
             <DockPanel DockPanel.Dock="Top" Margin="0,0,0,20">
                 <Button DockPanel.Dock="Right" Click="Choose" Name="Pick" Content="选择目录"/>
                 <Button DockPanel.Dock="Right" Click="Refresh" Name="Rescan" Margin="0,0,10,0" Content="重新扫描"/>
+                <Button DockPanel.Dock="Right" Click="ShowInstances" Name="InstanceName" MaxWidth="240" Margin="0,0,10,0"
+                        ToolTip="管理实例、安装核心或共享模型目录"/>
                 <TextBlock Name="Heading" FontSize="25" FontWeight="SemiBold"/>
             </DockPanel>
             <Grid>
@@ -285,53 +333,6 @@
                     </Border>
                 </DockPanel>
                 <ScrollViewer Name="Runtimes" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
-                    <ScrollViewer.Resources>
-                        <Style TargetType="ComboBox">
-                            <Setter Property="Foreground" Value="#E3EBF1"/>
-                            <Setter Property="Template">
-                                <Setter.Value>
-                                    <ControlTemplate TargetType="ComboBox">
-                                        <Grid>
-                                            <ToggleButton Focusable="False" IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}">
-                                                <ToggleButton.Template>
-                                                    <ControlTemplate TargetType="ToggleButton">
-                                                        <Border Name="Frame" Background="#11181D" BorderBrush="#33424C" BorderThickness="1" CornerRadius="6">
-                                                            <Path Data="M0,0 L4,4 8,0" Stroke="#AEC2CA" StrokeThickness="1.5" Margin="0,0,12,0" HorizontalAlignment="Right" VerticalAlignment="Center"/>
-                                                        </Border>
-                                                        <ControlTemplate.Triggers>
-                                                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Frame" Property="BorderBrush" Value="{StaticResource Accent}"/></Trigger>
-                                                        </ControlTemplate.Triggers>
-                                                    </ControlTemplate>
-                                                </ToggleButton.Template>
-                                            </ToggleButton>
-                                            <ContentPresenter IsHitTestVisible="False" Margin="12,0,28,0" VerticalAlignment="Center" Content="{TemplateBinding SelectionBoxItem}" ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"/>
-                                            <Popup Name="PART_Popup" Placement="Bottom" IsOpen="{TemplateBinding IsDropDownOpen}" AllowsTransparency="True">
-                                                <Border Background="#202B32" BorderBrush="#33424C" BorderThickness="1" CornerRadius="6" Padding="4" MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}">
-                                                    <ScrollViewer MaxHeight="235" VerticalScrollBarVisibility="Auto"><ItemsPresenter/></ScrollViewer>
-                                                </Border>
-                                            </Popup>
-                                        </Grid>
-                                        <ControlTemplate.Triggers>
-                                            <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.55"/></Trigger>
-                                        </ControlTemplate.Triggers>
-                                    </ControlTemplate>
-                                </Setter.Value>
-                            </Setter>
-                        </Style>
-                        <Style TargetType="ComboBoxItem">
-                            <Setter Property="Foreground" Value="#E3EBF1"/>
-                            <Setter Property="Template">
-                                <Setter.Value>
-                                    <ControlTemplate TargetType="ComboBoxItem">
-                                        <Border Name="Item" Background="Transparent" Padding="10,8" CornerRadius="4"><ContentPresenter/></Border>
-                                        <ControlTemplate.Triggers>
-                                            <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="Item" Property="Background" Value="#275049"/></Trigger>
-                                        </ControlTemplate.Triggers>
-                                    </ControlTemplate>
-                                </Setter.Value>
-                            </Setter>
-                        </Style>
-                    </ScrollViewer.Resources>
                     <StackPanel Margin="0,0,4,0">
                         <Border Style="{StaticResource Card}">
                             <StackPanel>
@@ -550,6 +551,104 @@
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
+                    </StackPanel>
+                </ScrollViewer>
+                <ScrollViewer Name="Instances" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
+                    <StackPanel Margin="0,0,4,0">
+                        <Border Style="{StaticResource Card}">
+                            <StackPanel>
+                                <DockPanel>
+                                    <Button DockPanel.Dock="Right" Name="NewInstance" Click="BeginInstall" Style="{StaticResource Primary}" Content="全新安装"/>
+                                    <Button DockPanel.Dock="Right" Name="AddExisting" Click="Choose" Content="添加已有实例" Margin="0,0,10,0"/>
+                                    <TextBlock Style="{StaticResource Title}" Text="本机实例"/>
+                                </DockPanel>
+                                <DockPanel Margin="0,8,0,12">
+                                    <Button Name="RememberCurrent" DockPanel.Dock="Right" Click="RegisterCurrent" Content="登记当前实例" Visibility="Collapsed"/>
+                                    <TextBlock Name="ActiveRoot" Style="{StaticResource Hint}"/>
+                                </DockPanel>
+                                <ListBox Name="InstanceListBox" MaxHeight="192" Background="#10181D" BorderThickness="0"
+                                         ScrollViewer.HorizontalScrollBarVisibility="Disabled" SelectionChanged="InstanceSelected">
+                                    <ListBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <StackPanel>
+                                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold"/>
+                                                <TextBlock Text="{Binding Root}" Style="{StaticResource Hint}" Margin="0,4,0,0"/>
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </ListBox.ItemTemplate>
+                                </ListBox>
+                                <DockPanel Name="InstanceActions" Margin="0,12,0,0">
+                                    <Button DockPanel.Dock="Right" Name="SwitchSelected" Content="切换" Click="SwitchInstance"/>
+                                    <Button DockPanel.Dock="Right" Name="NewWindow" Content="新窗口" Click="OpenInstance" Margin="0,0,8,0"/>
+                                    <Button DockPanel.Dock="Right" Name="RemoveSelected" Content="移出列表" Click="ForgetInstance" Margin="0,0,8,0"/>
+                                    <Button DockPanel.Dock="Right" Name="RenameSelected" Content="重命名" Click="RenameInstance" Margin="8,0"/>
+                                    <TextBox Name="Alias" MaxLength="60" AutomationProperties.Name="实例名称"/>
+                                </DockPanel>
+                                <TextBlock Name="InstanceHint" Style="{StaticResource Hint}" Margin="0,10,0,0"/>
+                            </StackPanel>
+                        </Border>
+                        <Border Name="Wizard" Visibility="Collapsed" Style="{StaticResource Card}" BorderBrush="#397969" Margin="0,14,0,0">
+                            <StackPanel>
+                                <StackPanel Name="SetupFields">
+                                    <DockPanel>
+                                        <Button DockPanel.Dock="Right" Content="收起" Click="HideInstaller"/>
+                                        <TextBlock Style="{StaticResource Title}" Text="安装独立 ComfyUI"/>
+                                    </DockPanel>
+                                    <TextBlock Text="选择空文件夹或输入新的绝对路径。请预留至少 15 GB，安装后将禁用第三方节点进行启动自检。" Style="{StaticResource Hint}" Margin="0,8,0,12"/>
+                                    <DockPanel>
+                                        <Button DockPanel.Dock="Right" Content="浏览" Click="PickDestination" Margin="8,0,0,0"/>
+                                        <TextBox Name="Destination" AutomationProperties.Name="安装目录" ToolTip="安装目录"/>
+                                    </DockPanel>
+                                    <Grid Margin="0,14,0,0">
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="2*"/><ColumnDefinition Width="3*"/></Grid.ColumnDefinitions>
+                                        <StackPanel Margin="0,0,12,0">
+                                            <TextBlock Text="实例名称" Style="{StaticResource Hint}" Margin="0,0,0,6"/>
+                                            <TextBox Name="SetupName" MaxLength="60" Text="ComfyUI"/>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="1">
+                                            <TextBlock Text="官方版本  ·  Comfy-Org/ComfyUI" Style="{StaticResource Hint}" Margin="0,0,0,6"/>
+                                            <DockPanel>
+                                                <Button DockPanel.Dock="Right" Name="GetInstallerTags" Content="刷新" Click="ReloadInstallerTags" Margin="8,0,0,0"/>
+                                                <ComboBox Name="SetupTag" MinHeight="36" VerticalContentAlignment="Center"/>
+                                            </DockPanel>
+                                        </StackPanel>
+                                    </Grid>
+                                    <TextBlock Name="GpuHint" Style="{StaticResource Hint}" Margin="0,12,0,0"/>
+                                    <UniformGrid Columns="3" Margin="0,10,0,14">
+                                        <StackPanel Margin="0,0,12,0"><TextBlock Text="Python" Style="{StaticResource Hint}" Margin="0,0,0,6"/><ComboBox Name="SetupPython" Height="36" VerticalContentAlignment="Center"/></StackPanel>
+                                        <StackPanel Margin="0,0,12,0"><TextBlock Text="PyTorch" Style="{StaticResource Hint}" Margin="0,0,0,6"/><ComboBox Name="SetupTorch" Height="36" VerticalContentAlignment="Center"/></StackPanel>
+                                        <StackPanel><TextBlock Text="计算后端" Style="{StaticResource Hint}" Margin="0,0,0,6"/><ComboBox Name="SetupBackend" Height="36" VerticalContentAlignment="Center"/></StackPanel>
+                                    </UniformGrid>
+                                    <DockPanel>
+                                        <Button DockPanel.Dock="Right" Content="安装并验证" Style="{StaticResource Primary}" Click="InstallFresh" Name="InstallFreshButton" Margin="12,0,0,0"/>
+                                        <TextBlock Text="安装后可在下方添加共享模型库，在「自定义节点」批量迁移插件。" Style="{StaticResource Hint}"/>
+                                    </DockPanel>
+                                </StackPanel>
+                                <DockPanel Margin="0,10,0,0">
+                                    <Button Name="AbortInstall" DockPanel.Dock="Right" Visibility="Collapsed" Content="取消安装" Click="CancelOperation"/>
+                                    <TextBlock Name="SetupStatus" Foreground="{StaticResource Accent}" TextWrapping="Wrap"/>
+                                </DockPanel>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource Card}" Margin="0,14,0,0">
+                            <StackPanel>
+                                <DockPanel>
+                                    <Button DockPanel.Dock="Right" Name="LinkLibrary" Content="添加模型库" Click="AddModels"/>
+                                    <TextBlock Style="{StaticResource Title}" Text="当前实例的共享模型库"/>
+                                </DockPanel>
+                                <TextBlock Name="LibraryHint" Style="{StaticResource Hint}" Margin="0,8,0,0"/>
+                                <ItemsControl Name="Libraries">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <DockPanel Margin="0,12,0,0">
+                                                <Button DockPanel.Dock="Right" Content="取消共享" Margin="12,0,0,0" Click="RemoveModels" Tag="{Binding}"/>
+                                                <TextBlock Text="{Binding}" TextWrapping="Wrap"/>
+                                            </DockPanel>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </Border>
                     </StackPanel>
                 </ScrollViewer>
                 <DockPanel Name="Logs" Visibility="Collapsed">

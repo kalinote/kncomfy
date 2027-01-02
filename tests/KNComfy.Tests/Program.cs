@@ -78,6 +78,7 @@ internal static class Program
             CatalogTests.Run(bundle, home, Check);
             RuntimeTests.Run(bundle, home, Check);
             RecoveryTests.Run(bundle, home, Check);
+            InstanceTests.Run(home, Check);
             Check(Snapshot(root) == before, "Core switching and store browsing preserved the entire original fixture");
             if (args.Length >= 2 && args[0] == "--python") ProcessTest(bundle, home, args[1]);
             PluginTests.Run(bundle, home, Check);
@@ -134,6 +135,21 @@ internal static class Program
             try { other.Start(bundle, new(available), home, Console.WriteLine); }
             catch (IOException ex) { locked = ex.Message.Contains("锁定"); }
             Check(locked && session.Running, "Reject duplicate instance on another port");
+            var parallelRoot = Directory.CreateDirectory(Path.Combine(home, "parallel", "ComfyUI")).FullName;
+            File.Copy(bundle.Entry, Path.Combine(parallelRoot, "main.py"));
+            var b = Bundle.Scan(parallelRoot);
+            using var parallel = new Session();
+            using var secondReady = new ManualResetEventSlim();
+            try
+            {
+                parallel.Start(b with { Python = Path.GetFullPath(interpreter) }, new(available),
+                    new ProfileStore(home).Folder(b), line => { if (line == "ready") secondReady.Set(); });
+                Check(secondReady.Wait(10000) && parallel.Running && session.Running && !Launch.Available(available),
+                    "Two independent instances can run simultaneously on different ports");
+            }
+            finally { parallel.Stop(); }
+            Check(SpinWait.SpinUntil(() => !parallel.Running, 5000) && session.Running,
+                "Stopping second instance preserves first server");
         }
         finally { session.Stop(); }
         Check(SpinWait.SpinUntil(() => !session.Running && Launch.Available(port), 5000), "Stopped owned process and released port");

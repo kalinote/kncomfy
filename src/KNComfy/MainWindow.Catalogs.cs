@@ -85,14 +85,14 @@ public partial class MainWindow
 
     private async Task<bool> FetchReleases()
     {
-        if (bundle == null || fetching != null || operation != null) return false;
+        if (fetching != null || operation != null) return false;
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(45));
         fetching = cts;
         CatalogState();
         CoreStatus.Text = "正在从 GitHub 获取正式版本…";
         try
         {
-            remote = await Cores.FetchAsync(cts.Token);
+            remote = await CoreManager.FetchAsync(cts.Token);
             FilterReleases(this, null);
             if (operation == null && !invalidSelection && session == null)
                 CoreStatus.Text = $"最新正式版   {remote[0].Tag}    ·    输入版本号或提交号筛选";
@@ -106,7 +106,7 @@ public partial class MainWindow
             Write(ex.Message);
             return false;
         }
-        finally { fetching = null; CatalogState(); }
+        finally { fetching = null; CatalogState(); SyncSetupTags(); }
     }
 
     private async void RefreshReleases(object sender, RoutedEventArgs e) => await FetchReleases();
