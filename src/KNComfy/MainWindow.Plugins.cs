@@ -32,6 +32,7 @@ public partial class MainWindow
         InstanceState();
         PackageState();
         StorageState();
+        DownloadState();
         if (operation != null) Power.IsEnabled = false;
         if (bundle != null)
         {

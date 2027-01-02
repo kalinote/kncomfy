@@ -50,6 +50,10 @@ internal sealed class RuntimeInstaller(string profile, Action<string> report)
         info.Environment["PIP_CONFIG_FILE"] = "NUL";
         info.Environment["NO_ALBUMENTATIONS_UPDATE"] = "1";
         info.Environment["HF_HUB_OFFLINE"] = "1";
+        var network = Path.GetFileName(exe) == "uv.exe" ? "uv  ·  解析核心依赖" :
+            args.Contains("versions") ? "PyPI  ·  查询包版本" : args.Contains("--dry-run") ? "pip  ·  预览包依赖" : null;
+        using var activity = network == null ? null : new DownloadActivity(network);
+        if (network != null) DownloadSettings.Read().Configure(info);
         if (Path.GetFileName(exe) != "uv.exe")
             foreach (string arg in new[] { "-I", "-B", "-X", "utf8" }) info.ArgumentList.Add(arg);
         foreach (string arg in args) info.ArgumentList.Add(arg);

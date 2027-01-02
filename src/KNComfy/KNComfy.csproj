@@ -5,11 +5,12 @@
     <UseWPF>true</UseWPF>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <Version>0.8.0</Version>
+    <Version>0.9.0</Version>
     <ApplicationIcon>KNComfy.ico</ApplicationIcon>
     <Authors>kalinote</Authors>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="KNComfy.Tests"/>
     <Resource Include="KNComfy.ico" />
     <EmbeddedResource Include="PackageTools.py" LogicalName="KNComfy.PackageTools.py"/>
   </ItemGroup>

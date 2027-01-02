@@ -81,6 +81,7 @@ internal static class Program
             InstanceTests.Run(home, Check);
             PackageTests.Run(Check);
             StorageTests.Run(bundle, home, Check);
+            DownloadTests.Run(home, Check).GetAwaiter().GetResult();
             Check(Snapshot(root) == before, "Core switching and store browsing preserved the entire original fixture");
             if (args.Length >= 2 && args[0] == "--python") ProcessTest(bundle, home, args[1]);
             PluginTests.Run(bundle, home, Check);
@@ -180,7 +181,7 @@ internal static class Program
         Check(window.Icon != null, "Application window has an embedded icon");
         var body = (FrameworkElement)window.Content;
         var nav = (ListBox)window.FindName("Nav");
-        nav.SelectedIndex = nav.Items.Count - 1;
+        nav.SelectedIndex = 10;
         Check(((Grid)window.FindName("Disk")).Visibility == Visibility.Visible &&
             !((Button)window.FindName("DeleteDisk")).IsEnabled, "Storage starts without a destructive selection");
         var samples = new List<StorageEntry>
@@ -201,6 +202,18 @@ internal static class Program
             "Filtered cache selection permits cleanup only");
         kind.SelectedIndex = 0;
         Check(!((Button)window.FindName("DeleteDisk")).IsEnabled, "Changing filters clears previous selections");
+        nav.SelectedIndex = 11;
+        Check(((Grid)window.FindName("Downloads")).Visibility == Visibility.Visible &&
+            !((Button)window.FindName("ForgetOne")).IsEnabled, "Download center opens with no implicit selection");
+        ((Button)window.FindName("OpenNetwork")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        ((ComboBox)window.FindName("IndexMirror")).SelectedIndex = 2;
+        Check(((TextBox)window.FindName("IndexAddress")).Text == DownloadSettings.Aliyun &&
+            !((TextBox)window.FindName("IndexAddress")).IsEnabled, "Preset mirror fills a read-only HTTPS address");
+        ((ComboBox)window.FindName("IndexMirror")).SelectedIndex = 4;
+        ((ComboBox)window.FindName("ProxyKind")).SelectedIndex = 2;
+        Check(((TextBox)window.FindName("IndexAddress")).IsEnabled && ((TextBox)window.FindName("ProxyAddress")).IsEnabled,
+            "Allow custom HTTPS mirror and proxy configuration");
+        ((Border)window.FindName("NetworkPanel")).Visibility = Visibility.Collapsed;
         ((ItemsControl)window.FindName("StoreList")).ItemsSource = CatalogTests.Samples();
         ((ListBox)window.FindName("Releases")).ItemsSource = CatalogTests.Versions();
         for (int i = 0; i < nav.Items.Count; i++)

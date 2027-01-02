@@ -75,7 +75,7 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ListBoxItem">
-                        <Border x:Name="Row" Padding="14,9" CornerRadius="8" Background="Transparent">
+                        <Border x:Name="Row" Padding="14,7" CornerRadius="8" Background="Transparent">
                             <ContentPresenter/>
                         </Border>
                         <ControlTemplate.Triggers>
@@ -149,7 +149,7 @@
                     <TextBlock FontSize="20" FontWeight="Bold" Margin="10,0,0,0" Text="KNComfy"/>
                 </StackPanel>
                 <StackPanel DockPanel.Dock="Bottom" Margin="10,0">
-                    <TextBlock Text="KNComfy   /   v0.8.0" Style="{StaticResource Hint}"/>
+                    <TextBlock Text="KNComfy   /   v0.9.0" Style="{StaticResource Hint}"/>
                     <TextBlock Text="本地管理 · Windows" Style="{StaticResource Hint}" Margin="0,5,0,0"/>
                 </StackPanel>
                 <ListBox Name="Nav" BorderThickness="0" Background="Transparent" SelectionChanged="Navigate"
@@ -165,6 +165,7 @@
                     <ListBoxItem><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Icon}" Text="&#xE8A9;"/><TextBlock Text="实例管理"/></StackPanel></ListBoxItem>
                     <ListBoxItem><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Icon}" Text="&#xE7B8;"/><TextBlock Text="Python 包"/></StackPanel></ListBoxItem>
                     <ListBoxItem><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Icon}" Text="&#xEDA2;"/><TextBlock Text="存储管理"/></StackPanel></ListBoxItem>
+                    <ListBoxItem><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Icon}" Text="&#xE896;"/><TextBlock Text="下载中心"/></StackPanel></ListBoxItem>
                 </ListBox>
             </DockPanel>
         </Border>
@@ -835,6 +836,141 @@
                         <Button Name="ClearDisk" DockPanel.Dock="Right" Click="ClearStorage" Content="取消选择" Margin="0,0,10,0"/>
                         <TextBlock Name="DiskSelection" FontWeight="SemiBold" TextWrapping="Wrap"/>
                     </DockPanel>
+                </Grid>
+                <Grid Name="Downloads" Visibility="Collapsed">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition/>
+                        <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+                    <DockPanel Margin="0,0,0,12">
+                        <Button Name="OpenNetwork" DockPanel.Dock="Right" Content="网络设置" Click="EditNetwork" Margin="8,0,0,0"/>
+                        <Button Name="NewDownload" DockPanel.Dock="Right" Content="预下载" Style="{StaticResource Primary}" MinWidth="92" Click="ShowDownload"/>
+                        <TextBlock Name="DownloadCount" Style="{StaticResource Title}"/>
+                    </DockPanel>
+                    <DockPanel Grid.Row="1" Margin="0,0,0,12">
+                        <Button Name="ResumeBatch" DockPanel.Dock="Right" Content="继续未完成" Margin="10,0,0,0" Click="RetryDownloads"/>
+                        <Button Name="StopTransfers" DockPanel.Dock="Right" Content="停止操作" Margin="10,0,0,0" Click="PauseTransfers"/>
+                        <ComboBox DockPanel.Dock="Left" Name="DownloadFilter" Width="125" SelectionChanged="FilterTransfers" Margin="0,0,10,0">
+                            <ComboBoxItem Content="所有任务"/><ComboBoxItem Content="进行中"/><ComboBoxItem Content="未完成"/>
+                            <ComboBoxItem Content="已校验"/><ComboBoxItem Content="缓存已清理"/>
+                        </ComboBox>
+                        <Grid>
+                            <TextBox Name="DownloadSearch" ToolTip="按文件名或来源筛选" TextChanged="FilterTransfers"/>
+                            <TextBlock Margin="12,0,4,0" VerticalAlignment="Center" IsHitTestVisible="False" Text="搜索文件名或来源" Foreground="{StaticResource Muted}" TextTrimming="CharacterEllipsis">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding Text, ElementName=DownloadSearch}" Value="">
+                                                <Setter Property="Visibility" Value="Visible"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                        </Grid>
+                    </DockPanel>
+                    <Border Grid.Row="2" Style="{StaticResource Card}" Padding="5">
+                        <Grid>
+                            <ListBox Name="DownloadList" Background="Transparent" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                     SelectionChanged="DownloadPicked">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid ToolTip="{Binding Url}">
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="96"/><ColumnDefinition Width="*"/><ColumnDefinition Width="108"/></Grid.ColumnDefinitions>
+                                            <TextBlock Foreground="{Binding Color}" Text="{Binding Status}"/>
+                                            <StackPanel Grid.Column="1">
+                                                <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" Foreground="#EDF4F7"/>
+                                                <TextBlock Text="{Binding Description}" FontSize="12" Foreground="{StaticResource Muted}" TextTrimming="CharacterEllipsis" Margin="0,4,0,0"/>
+                                            </StackPanel>
+                                            <ProgressBar Grid.Column="2" Margin="12,0,0,0" Height="5" Maximum="100" Value="{Binding Percent,Mode=OneWay}"
+                                                         Background="#33424C" Foreground="{Binding Color}" BorderThickness="0"/>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                            <StackPanel Name="DownloadEmpty" VerticalAlignment="Center" HorizontalAlignment="Center" IsHitTestVisible="False">
+                                <TextBlock Name="EmptyTransferText" Text="暂无下载任务" HorizontalAlignment="Center" Style="{StaticResource Title}"/>
+                                <TextBlock Style="{StaticResource Hint}" Margin="0,8,0,0" Text="安装环境和补装依赖时，下载任务会显示在这里。"/>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+                    <StackPanel Grid.Row="3" Margin="0,10,0,8">
+                        <TextBlock Name="DownloadNote" Foreground="{StaticResource Accent}" TextTrimming="CharacterEllipsis"/>
+                        <TextBox Name="DownloadDigest" IsReadOnly="True" Padding="0,3" Background="Transparent" BorderThickness="0"
+                                 FontFamily="Consolas" FontSize="13" Foreground="{StaticResource Muted}" ToolTip="可选中并复制 SHA-256"/>
+                        <TextBlock Name="DownloadStatus" Style="{StaticResource Hint}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"/>
+                    </StackPanel>
+                    <DockPanel Grid.Row="4">
+                        <Button Name="ResumeOne" DockPanel.Dock="Right" Content="继续下载" Click="RetryOne" Margin="8,0,0,0"/>
+                        <Button Name="CheckOne" DockPanel.Dock="Right" Content="校验文件" Click="VerifyOne" Margin="8,0,0,0"/>
+                        <Button Name="ForgetOne" DockPanel.Dock="Right" Content="移除记录" Click="ForgetDownload" Margin="8,0,0,0"/>
+                        <Button Name="CacheDirectory" DockPanel.Dock="Right" Content="缓存目录" Click="ShowCache"/>
+                        <TextBlock Name="NetworkSummary" Style="{StaticResource Hint}" Margin="0,0,12,0"/>
+                    </DockPanel>
+                    <Border Grid.RowSpan="5" Style="{StaticResource Card}" Name="NetworkPanel" Visibility="Collapsed" BorderBrush="#397969">
+                        <DockPanel>
+                            <StackPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
+                                <TextBlock Name="NetworkError" Foreground="#FFBCAC" TextWrapping="Wrap"/>
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,6,0,0">
+                                    <Button Content="返回" Click="CloseTransferPanel" Margin="0,0,10,0"/>
+                                    <Button Content="保存网络设置" Style="{StaticResource Primary}" Click="SaveNetwork"/>
+                                </StackPanel>
+                            </StackPanel>
+                            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                <StackPanel>
+                                    <TextBlock Text="网络设置   /   所有实例" Style="{StaticResource Title}"/>
+                                    <TextBlock Text="代理仅用于启动器的联网任务。不会更改系统、Git 全局设置或 ComfyUI 进程。" Style="{StaticResource Hint}" Margin="0,6,0,16"/>
+                                    <TextBlock Text="代理方式     ·     手动代理示例  http://127.0.0.1:7890" Margin="0,0,0,7"/>
+                                    <DockPanel>
+                                        <ComboBox Name="ProxyKind" Width="150" Margin="0,0,10,0" SelectionChanged="NetworkChanged">
+                                            <ComboBoxItem Content="默认网络"/><ComboBoxItem Content="直接连接"/><ComboBoxItem Content="手动 HTTP 代理"/>
+                                        </ComboBox>
+                                        <TextBox Name="ProxyAddress" ToolTip="仅支持不带账号、密码的 HTTP 代理"/>
+                                    </DockPanel>
+                                    <TextBlock Text="PyPI 文件源    ·    自定义根地址后自动追加 /packages/…" Margin="0,15,0,7"/>
+                                    <DockPanel>
+                                        <ComboBox Name="IndexMirror" Width="150" Margin="0,0,10,0" SelectionChanged="NetworkChanged">
+                                            <ComboBoxItem Content="官方源"/><ComboBoxItem Content="清华 TUNA"/><ComboBoxItem Content="阿里云"/>
+                                            <ComboBoxItem Content="中国科大"/><ComboBoxItem Content="自定义 HTTPS"/>
+                                        </ComboBox>
+                                        <TextBox Name="IndexAddress"/>
+                                    </DockPanel>
+                                    <TextBlock Text="PyTorch 文件源    ·    自定义根地址后自动追加 /whl/…" Margin="0,15,0,7"/>
+                                    <DockPanel>
+                                        <ComboBox Name="TorchMirror" Width="150" Margin="0,0,10,0" SelectionChanged="NetworkChanged">
+                                            <ComboBoxItem Content="官方源"/><ComboBoxItem Content="自定义 HTTPS"/>
+                                        </ComboBox>
+                                        <TextBox Name="TorchAddress"/>
+                                    </DockPanel>
+                                    <StackPanel Orientation="Horizontal" Margin="0,16">
+                                        <TextBlock Text="自动重试次数   0 – 5" Margin="0,0,12,0"/>
+                                        <TextBox Name="RetryCount" Width="64" MaxLength="1"/>
+                                    </StackPanel>
+                                    <TextBlock Text="镜像只提供文件。版本解析和预期哈希仍来自上游。镜像失败会回到官方源，最终 SHA-256 不符的下载将被丢弃。" Style="{StaticResource Hint}"/>
+                                </StackPanel>
+                            </ScrollViewer>
+                        </DockPanel>
+                    </Border>
+                    <Border Grid.RowSpan="5" Name="PreloadPanel" Style="{StaticResource Card}" Visibility="Collapsed" BorderBrush="#397969">
+                        <StackPanel>
+                            <TextBlock Text="预下载至当前实例缓存" Style="{StaticResource Title}"/>
+                            <TextBlock Text="只下载和校验文件。不会安装软件或切换环境。" Style="{StaticResource Hint}" Margin="0,6,0,20"/>
+                            <DockPanel>
+                                <Button DockPanel.Dock="Right" Content="填入官方地址" Margin="10,0,0,0" Click="UsePythonDownload"/>
+                                <ComboBox Name="PreloadPython"/>
+                            </DockPanel>
+                            <TextBlock Text="下载地址   ·   支持上述 Python 安装包或 PyPI、PyTorch 官方 wheel" Margin="0,18,0,7"/>
+                            <TextBox Name="PreloadUrl"/>
+                            <TextBlock Text="预期 SHA-256   ·   请从可信的发布记录获取" Margin="0,16,0,7"/>
+                            <TextBox Name="PreloadHash"/>
+                            <TextBlock Name="PreloadError" TextWrapping="Wrap" Foreground="#FFBCAC" Margin="0,8"/>
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,14,0,0">
+                                <Button Content="返回" Click="CloseTransferPanel" Margin="0,0,10,0"/>
+                                <Button Name="StartPreload" Content="开始下载" Style="{StaticResource Primary}" Click="Preload"/>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
                 </Grid>
                 <DockPanel Name="Logs" Visibility="Collapsed">
                     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,14">

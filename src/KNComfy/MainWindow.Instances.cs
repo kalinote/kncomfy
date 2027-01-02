@@ -227,6 +227,7 @@ public partial class MainWindow
 
         using var cts = new CancellationTokenSource(TimeSpan.FromHours(2));
         installing = true;
+        installingDownloads = Path.Combine(profiles.Folder(Bundle.Scan(root)), "downloads");
         operation = cts;
         ManagementState();
         SetupStatus.BringIntoView();
@@ -253,6 +254,7 @@ public partial class MainWindow
         {
             operation = null;
             installing = false;
+            installingDownloads = null;
             if (created != null) LoadBundle(created.Root);
             UpdatePreview();
             ManagementState();

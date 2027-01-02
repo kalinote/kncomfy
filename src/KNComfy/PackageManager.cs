@@ -124,10 +124,10 @@ public sealed partial class RuntimeManager
         finally { LocalFiles.Discard(job); }
     }, token);
 
-    static async Task<string> Translation(string exe, string job, CancellationToken token)
+    async Task<string> Translation(string exe, string job, CancellationToken token)
     {
         const string url = "https://files.pythonhosted.org/packages/50/e5/37d8bd1d6f186b642b29f3c7761eb162c54e2bbd3cfc0182dc2fb6c1327f/googletrans-py-4.0.0.tar.gz";
-        var file = await new WheelCache(job, _ => { }).FetchAsync(new(url), "googletrans-py-4.0.0.tar.gz",
+        var file = await new WheelCache(Path.Combine(profile, "downloads"), _ => { }).FetchAsync(new(url), "googletrans-py-4.0.0.tar.gz",
             "487963819ced88f1f81d848786e2d3e02544833d161cc5edb178a1f74bde6d98", token);
         await Tool(exe, job, token, "translation", file);
         return Path.Combine(job, "googletrans_py-4.0.0-py3-none-any.whl");

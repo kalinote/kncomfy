@@ -121,6 +121,8 @@ public static class Layers
             info.Environment["TEMP"] = info.Environment["TMP"] = job;
             info.ArgumentList.Clear();
             info.Environment["PIP_CONFIG_FILE"] = "NUL";
+            using var activity = arguments.Contains("--dry-run") ? new DownloadActivity("pip  ·  解析插件依赖") : null;
+            if (activity != null) DownloadSettings.Read().Configure(info);
             foreach (var a in new[] { "-B", "-s", "-m", "pip", "--isolated", "--no-input", "--disable-pip-version-check",
                 "install", "--only-binary=:all:", "--no-cache-dir", "--no-compile" }.Concat(arguments)) info.ArgumentList.Add(a);
             using var p = Process.Start(info) ?? throw new IOException("无法启动 pip。");
@@ -141,6 +143,7 @@ public static class Layers
         var manager = new RuntimeManager(b, profile);
         var pins = manager.Pins(candidate ?? manager.Active());
         List<string> lines = [];
+        var cache = new WheelCache(Path.Combine(profile, "downloads"), _ => { });
         foreach (var item in plan.RootElement.GetProperty("install").EnumerateArray())
         {
             var name = PackagePolicy.Normalize(item.GetProperty("metadata").GetProperty("name").GetString()!);
@@ -154,7 +157,8 @@ public static class Layers
             if (uri.Scheme != "https" || uri.Host != "files.pythonhosted.org" || !uri.AbsolutePath.EndsWith(".whl") ||
                 uri.UserInfo != "" || uri.Fragment != "" || uri.Query != "" || !Regex.IsMatch(hash, @"\A[0-9a-f]{64}\z"))
                 throw new IOException("仅允许带 SHA-256 的 PyPI wheel。");
-            lines.Add($"{uri.AbsoluteUri} --hash=sha256:{hash}");
+            var file = await cache.FetchAsync(uri, Uri.UnescapeDataString(Path.GetFileName(uri.AbsolutePath)), hash, token);
+            lines.Add($"{new Uri(file).AbsoluteUri} --hash=sha256:{hash}");
         }
         if (lines.Count == 0) return "当前环境已满足声明的依赖。";
         if (Directory.Exists(target)) throw new IOException("已有独立依赖目录，请先检查版本冲突。");

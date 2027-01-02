@@ -20,8 +20,7 @@ public sealed record StoreNode(string Id, string Name, string Description, strin
 public sealed class NodeStore(HttpClient client)
 {
     private const string Api = "https://api.comfy.org/nodes/";
-    public static NodeStore Default { get; } = new(new HttpClient(new HttpClientHandler
-        { AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(25), MaxResponseContentBufferSize = 4 * 1024 * 1024 });
+    public static NodeStore Default => new(DownloadSettings.Read().Client(store: true));
 
     static JsonElement Field(JsonElement item, string key) =>
         item.ValueKind == JsonValueKind.Object && item.TryGetProperty(key, out var value) ? value : default;
@@ -54,6 +53,7 @@ public sealed class NodeStore(HttpClient client)
         term = term.Trim();
         if (term.Length > 120 || page < 1) throw new ArgumentException("搜索词过长或页码无效。");
         var url = $"{Api}search?search={Uri.EscapeDataString(term)}&limit=24&page={page}";
+        using var activity = new DownloadActivity("Comfy Registry  ·  检索插件");
         using var json = JsonDocument.Parse(await client.GetByteArrayAsync(url, token).ConfigureAwait(false));
         var root = json.RootElement;
         var items = Field(root, "nodes");

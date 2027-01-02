@@ -168,6 +168,21 @@ public sealed partial class PluginManager(Bundle bundle, string profile)
     // Work only in a fresh clone. Never run Git in an installed plugin's own .git directory.
     internal static string Run(string dir, CancellationToken cancel, params string[] args)
     {
+        var origin = args.FirstOrDefault(a => a.StartsWith("https://", StringComparison.OrdinalIgnoreCase));
+        if (origin == null || args[0] is not ("clone" or "ls-remote")) return RunOnce(dir, cancel, null, args);
+        var settings = DownloadSettings.Read();
+        using var activity = new DownloadActivity("Git  ·  " + (args[0] == "clone" ? "克隆 " : "读取版本 ") + new Uri(origin).Host);
+        for (int attempt = 0; ; attempt++)
+            try { return RunOnce(dir, cancel, settings, args); }
+            catch (IOException) when (attempt < settings.Retries && (args[0] != "clone" || !Path.Exists(args[^1])))
+            {
+                activity.Retry(attempt + 1);
+                Task.Delay(TimeSpan.FromSeconds(1 << attempt), cancel).GetAwaiter().GetResult();
+            }
+    }
+
+    static string RunOnce(string dir, CancellationToken cancel, DownloadSettings? settings, string[] args)
+    {
         var info = new ProcessStartInfo(Git ?? throw new IOException("请先安装 Git for Windows。"))
         {
             WorkingDirectory = dir, UseShellExecute = false, CreateNoWindow = true,
@@ -180,6 +195,7 @@ public sealed partial class PluginManager(Bundle bundle, string profile)
         info.Environment["GIT_CONFIG_NOSYSTEM"] = "1";
         info.Environment["GIT_TERMINAL_PROMPT"] = "0";
         info.Environment["GIT_ALLOW_PROTOCOL"] = "https:file";
+        settings?.Configure(info);
         foreach (var a in new[] { "-c", "core.hooksPath=NUL", "-c", "core.autocrlf=true",
             "-c", "core.longpaths=true", "-c", "credential.helper=", "-c", "http.sslVerify=true" }.Concat(args))
             info.ArgumentList.Add(a);

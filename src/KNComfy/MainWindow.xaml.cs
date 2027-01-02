@@ -19,7 +19,7 @@ public partial class MainWindow : Window
     private Session? session;
     private Options? active;
     private bool loading, probing, stopping;
-    private readonly string[] headings = ["工作台", "启动设置", "核心版本", "运行环境", "自定义节点", "插件商店", "环境诊断", "运行日志", "实例管理", "Python 包管理", "存储管理"];
+    private readonly string[] headings = ["工作台", "启动设置", "核心版本", "运行环境", "自定义节点", "插件商店", "环境诊断", "运行日志", "实例管理", "Python 包管理", "存储管理", "下载中心"];
     private UIElement[] pages = [];
 
     public MainWindow() : this(null) { }
@@ -29,7 +29,8 @@ public partial class MainWindow : Window
         InitializeComponent();
         BrandImage.Source = Icon is System.Windows.Media.Imaging.BitmapFrame { Decoder: { } decoder }
             ? decoder.Frames.MaxBy(frame => frame.PixelWidth) : Icon;
-        pages = [Home, Settings, Versions, Runtimes, Nodes, Store, Diagnostics, Logs, Instances, Packages, Disk];
+        pages = [Home, Settings, Versions, Runtimes, Nodes, Store, Diagnostics, Logs, Instances, Packages, Disk, Downloads];
+        SetupDownloads();
         SetupRuntimeChoices();
         SetupInstaller();
         Nav.SelectedIndex = 0;
@@ -49,6 +50,7 @@ public partial class MainWindow : Window
         Heading.Text = headings[Nav.SelectedIndex];
         for (var i = 0; i < pages.Length; i++) pages[i].Visibility = i == Nav.SelectedIndex ? Visibility.Visible : Visibility.Collapsed;
         var page = pages[Nav.SelectedIndex];
+        WatchDownloads(page == Downloads);
         if (page == Instances) RefreshInstances();
         if (IsLoaded && page == Disk && storageRows == null && CanManage) _ = ScanStorage();
         if (IsLoaded && page == Packages && inventory == null && CanManage) _ = RefreshPackages();
@@ -89,6 +91,7 @@ public partial class MainWindow : Window
             LoadRuntime(result);
             ResetPackages();
             ResetStorage();
+            ResetDownloads();
             RootText.Text = result.Root;
             NodeCount.Text = result.Nodes.Count.ToString();
             if (!preserveSettings) Search.Clear();
@@ -287,6 +290,7 @@ public partial class MainWindow : Window
         }
         if (session != null && (!ConfirmStop() || !Stop())) { e.Cancel = true; return; }
         searching?.Cancel();
+        downloadTimer.Stop();
         fetching?.Cancel();
         timer.Stop();
         session?.Dispose();
