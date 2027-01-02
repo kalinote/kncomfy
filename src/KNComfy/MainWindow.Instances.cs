@@ -59,6 +59,7 @@ public partial class MainWindow
     {
         var idle = session == null && operation == null;
         NewInstance.IsEnabled = AddExisting.IsEnabled = SetupFields.IsEnabled = idle;
+        SetImportState();
         InstanceActions.IsEnabled = operation == null && InstanceListBox.SelectedItem != null;
         RememberCurrent.IsEnabled = idle;
         SwitchSelected.IsEnabled = RenameSelected.IsEnabled = RemoveSelected.IsEnabled = idle;

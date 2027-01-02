@@ -81,6 +81,7 @@ internal static class Program
             RuntimeTests.Run(bundle, home, Check);
             RecoveryTests.Run(bundle, home, Check);
             InstanceTests.Run(home, Check);
+            ImportTests.Run(home, Check);
             PackageTests.Run(Check);
             StorageTests.Run(bundle, home, Check);
             DownloadTests.Run(home, Check).GetAwaiter().GetResult();
@@ -192,6 +193,15 @@ internal static class Program
             "Caption buttons are interactive and have accessible names");
         var body = (FrameworkElement)window.Content;
         var nav = (ListBox)window.FindName("Nav");
+        nav.SelectedIndex = 8;
+        if (window.CanManage)
+        {
+            window.OpenImport.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Check(window.ImportPanel.Visibility == Visibility.Visible && window.ImportReview.Visibility == Visibility.Collapsed &&
+                window.InstanceOverview.Visibility == Visibility.Collapsed, "Import wizard opens at source selection without writing files");
+            window.ExitImport.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Check(window.InstanceOverview.Visibility == Visibility.Visible, "Return to instance management from migration");
+        }
         nav.SelectedIndex = 6;
         var edit = (TextBox)window.FindName("Port");
         var oldPort = edit.Text;

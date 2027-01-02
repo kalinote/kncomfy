@@ -94,18 +94,24 @@ public partial class MainWindow
         if (bundle == null || !CanManage) return;
         var pick = new OpenFolderDialog { Title = "选择来源整合包、核心或 custom_nodes 目录" };
         if (pick.ShowDialog(this) != true) return;
+        await MigratePlugins(pick.FolderName);
+    }
+
+    private async Task MigratePlugins(string source)
+    {
+        if (bundle == null || !CanManage) return;
         try
         {
             var manager = new PluginManager(bundle, profiles.Folder(bundle));
-            var list = manager.PreviewMigration(pick.FolderName);
-            var dialog = new MigrationWindow(list, pick.FolderName, bundle.Core) { Owner = this, Icon = Icon };
+            var list = manager.PreviewMigration(source);
+            var dialog = new MigrationWindow(list, source, bundle.Core) { Owner = this, Icon = Icon };
             if (dialog.ShowDialog() != true) return;
             var selected = list.Where(x => x.Available && x.Chosen).Select(x => x.Folder).ToArray();
             var show = ShowProgress(JobStatus);
-            await ExecuteJob("批量迁移插件", $"从 {pick.FolderName}\n复制 {selected.Length} 个插件到 {bundle.Core}\\custom_nodes。\n\n包含插件目录内的配置、脚本和 Git 历史，保留启用状态。请只复制可信来源。迁移期间不会运行安装脚本，启用后会执行第三方代码。",
+            await ExecuteJob("批量迁移插件", $"从 {source}\n复制 {selected.Length} 个插件到 {bundle.Core}\\custom_nodes。\n\n包含插件目录内的配置、脚本和 Git 历史，保留启用状态。请只复制可信来源。迁移期间不会运行安装脚本，启用后会执行第三方代码。",
                 async (m, token) =>
                 {
-                    var count = await m.MigrateAsync(pick.FolderName, selected, show, token);
+                    var count = await m.MigrateAsync(source, selected, show, token);
                     return $"已迁移 {count} 个插件。请到「运行环境」检测依赖。";
                 }, JobStatus, 120);
         }

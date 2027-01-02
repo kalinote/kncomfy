@@ -180,7 +180,7 @@
                     <Image Name="BrandImage" Width="24" Height="24" RenderOptions.BitmapScalingMode="HighQuality"/>
                     <TextBlock FontSize="15" FontWeight="SemiBold" Margin="9,0,0,0" Text="{Binding Title, RelativeSource={RelativeSource AncestorType=Window}}"/>
                     <Border Background="#1D3936" CornerRadius="5" Padding="7,2" VerticalAlignment="Center" Margin="10,0,0,0">
-                        <TextBlock FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource Accent}" Text="1.0 RC2"/>
+                        <TextBlock FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource Accent}" Text="1.0.0"/>
                     </Border>
                 </StackPanel>
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
@@ -650,12 +650,14 @@
                         <TextBlock Name="DiagnosticStatus" Style="{StaticResource Hint}" LineHeight="21" Foreground="{StaticResource Accent}"/>
                     </ScrollViewer>
                 </Grid>
-                <ScrollViewer Name="Instances" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
+                <Grid Name="Instances" Visibility="Collapsed">
+                <ScrollViewer Name="InstanceOverview" VerticalScrollBarVisibility="Auto">
                     <StackPanel Margin="0,0,4,0">
                         <Border Style="{StaticResource Card}">
                             <StackPanel>
                                 <DockPanel>
                                     <Button DockPanel.Dock="Right" Name="NewInstance" Click="BeginInstall" Style="{StaticResource Primary}" Content="全新安装"/>
+                                    <Button DockPanel.Dock="Right" Name="OpenImport" Click="BeginImport" Content="迁移旧整合包" Margin="0,0,10,0"/>
                                     <Button DockPanel.Dock="Right" Name="AddExisting" Click="Choose" Content="添加已有实例" Margin="0,0,10,0"/>
                                     <TextBlock Style="{StaticResource Title}" Text="本机实例"/>
                                 </DockPanel>
@@ -748,6 +750,81 @@
                         </Border>
                     </StackPanel>
                 </ScrollViewer>
+                <ScrollViewer Name="ImportPanel" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
+                    <StackPanel Margin="0,0,4,0">
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Name="ExitImport" Click="EndImport" Content="返回实例列表"/>
+                            <TextBlock Style="{StaticResource Title}" Text="迁移旧整合包"/>
+                        </DockPanel>
+                        <TextBlock Name="ImportTarget" Foreground="{StaticResource Accent}" TextWrapping="Wrap" Margin="0,8,0,14"/>
+                        <Border Name="ImportSourceCard" Style="{StaticResource Card}">
+                            <StackPanel Name="ImportSourceFields">
+                                <DockPanel>
+                                    <Button Name="ScanImport" DockPanel.Dock="Right" Click="ScanSource" Content="扫描来源" Style="{StaticResource Primary}"/>
+                                    <TextBlock Style="{StaticResource Title}" Text="1   选择来源"/>
+                                </DockPanel>
+                                <TextBlock Style="{StaticResource Hint}" Margin="0,4,0,10" Text="请选择另一套整合包。只读扫描绘世组件，保留源文件和共享模型设置。"/>
+                                <DockPanel>
+                                    <Button DockPanel.Dock="Right" Content="浏览" Margin="8,0,0,0" Click="ChooseImportSource"/>
+                                    <TextBox Name="ImportRoot" TextChanged="ImportSourceChanged" AutomationProperties.Name="旧整合包根目录"/>
+                                </DockPanel>
+                                <DockPanel Margin="0,10,0,0">
+                                    <Button DockPanel.Dock="Right" Content="指定目录" Margin="8,0,0,0" Click="ChooseWorkflowSource"/>
+                                    <TextBlock DockPanel.Dock="Left" Text="个人工作流" Margin="0,0,12,0"/>
+                                    <ComboBox Name="WorkflowLocation" SelectionChanged="ImportSourceChanged" MinHeight="36" SelectedIndex="0">
+                                        <ComboBoxItem Content="原版用户目录 · default / workflows"/>
+                                        <ComboBoxItem Content="KNComfy 当前核心的独立用户目录"/>
+                                        <ComboBoxItem Content="自定义 workflows 目录"/>
+                                    </ComboBox>
+                                </DockPanel>
+                                <TextBlock Name="WorkflowCustom" Style="{StaticResource Hint}" Margin="0,4,0,0"/>
+                            </StackPanel>
+                        </Border>
+                        <Border Name="ImportReview" Visibility="Collapsed" Style="{StaticResource Card}">
+                            <StackPanel>
+                                <DockPanel>
+                                    <Button Name="ImportPlugins" DockPanel.Dock="Right" Click="ImportFromSource" Content="单独迁移插件"/>
+                                    <Button Name="ChangeSource" DockPanel.Dock="Right" Click="BackToSource" Content="重新选源" Margin="0,0,8,0"/>
+                                    <TextBlock Text="2   核对内容" Style="{StaticResource Title}"/>
+                                </DockPanel>
+                                <TextBlock Name="ImportSummary" TextWrapping="Wrap" Margin="0,6,0,8"/>
+                                <Expander Foreground="#CEE1E2" Header="查看旧组件、目标位置和未纳入项">
+                                    <TextBox Name="ImportDetails" IsReadOnly="True" TextWrapping="Wrap" MaxHeight="155" VerticalScrollBarVisibility="Auto" Margin="0,6"/>
+                                </Expander>
+                                <StackPanel Name="ImportChoices">
+                                    <WrapPanel Margin="0,10,0,6">
+                                        <Button Content="全选工作流" Click="SelectImportGroup" Tag="Workflow" Margin="0,0,8,0"/>
+                                        <Button Content="选择模型及配套文件" Click="SelectImportGroup" Tag="Model" Margin="0,0,8,0"/>
+                                        <Button Content="清空选择" Click="SelectImportGroup" Tag="None"/>
+                                    </WrapPanel>
+                                    <ListBox Name="ImportFiles" Height="174" Background="#11181D" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                                        <ListBox.ItemTemplate>
+                                            <DataTemplate>
+                                                <CheckBox Margin="0" FontSize="13" IsChecked="{Binding Selected, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Click="ImportCountChanged" ToolTip="{Binding Description}">
+                                                    <DockPanel>
+                                                        <TextBlock Text="{Binding Category}" Width="72" Foreground="{StaticResource Accent}" Margin="8,0,0,0"/>
+                                                        <TextBlock Text="{Binding Description}" TextTrimming="CharacterEllipsis"/>
+                                                    </DockPanel>
+                                                </CheckBox>
+                                            </DataTemplate>
+                                        </ListBox.ItemTemplate>
+                                    </ListBox>
+                                    <TextBlock Style="{StaticResource Hint}" Margin="0,9,0,0" Text="同名文件只比对，不覆盖。PT、PTH、BIN、CKPT 等需要单独勾选，请确认可信。脚本、缓存与链接不迁移。"/>
+                                    <DockPanel Margin="0,12,0,0">
+                                        <Button Name="CopyImport" DockPanel.Dock="Right" Content="确认复制…" Style="{StaticResource Primary}" Click="RunImport"/>
+                                        <TextBlock Name="ImportCount" TextWrapping="Wrap"/>
+                                    </DockPanel>
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+                        <DockPanel Margin="0,12,0,8">
+                            <Button Name="StopImport" DockPanel.Dock="Right" Content="取消任务" Visibility="Collapsed" Click="CancelOperation"/>
+                            <TextBlock Name="ImportStatus" Foreground="{StaticResource Accent}" TextWrapping="Wrap"/>
+                        </DockPanel>
+                        <TextBox Name="ImportResults" IsReadOnly="True" TextWrapping="Wrap" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" MaxHeight="130"/>
+                    </StackPanel>
+                </ScrollViewer>
+                </Grid>
                 <Grid Name="Packages" Visibility="Collapsed">
                     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                     <Border Style="{StaticResource Card}" Padding="16,13">

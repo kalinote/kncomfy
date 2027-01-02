@@ -114,6 +114,7 @@ public partial class MainWindow : Window
         try
         {
             var result = Bundle.Scan(path);
+            ResetImport();
             var saved = preserveSettings ? Current() ?? profiles.Load(result) : profiles.Load(result);
             ResetDiagnostics(preserveSettings && bundle?.Core == result.Core);
             bundle = result;

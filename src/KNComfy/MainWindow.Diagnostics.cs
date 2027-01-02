@@ -28,6 +28,16 @@ public partial class MainWindow
     {
         if (bundle == null) return;
         var items = new List<Diagnosis>();
+        try
+        {
+            var components = LegacyComponents.Inspect(bundle.Root);
+            if (components.Count > 0)
+                items.Add(new("LEGACY_FILES", "旧整合包组件识别",
+                    "只读检查。切换到新实例后，可用迁移向导复制数据。请保留原有目录，直到完成验证。",
+                    Remedy.Instance, string.Join("\n", components)));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        { items.Add(new("LEGACY_FILES", "旧组件检查未完成", "请核对目录访问权限。", Remedy.Logs, ex.Message)); }
         var port = Current()?.Port;
         bool ok = port.HasValue && (session != null || Launch.Available(port.Value));
         items.Add(new("PORT", ok ? "本机端口" : "端口无效或已被占用",
