@@ -38,8 +38,7 @@ public partial class MainWindow
         {
             var count = bundle.Nodes.Count(x => !x.Disabled);
             JobStatus.Text = session != null ? "实例运行期间仅可查看。请停止实例后再管理插件。" :
-                !bundle.Ready ? "请先选择完整的整合包。" :
-                SkipNodes.IsChecked == true ? "启动设置已全局禁用节点。取消该选项后才会加载已启用项。" :
+                !bundle.Ready ? "请选择有效的 ComfyUI 安装目录。" :
                 $"下次启动将加载 {count} 个已启用的目录。";
         }
     }

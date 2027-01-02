@@ -65,7 +65,7 @@ internal static class CatalogTests
             catch (IOException ex) { rejected = ex.Message.Contains("核心版本"); }
             check(rejected, "Reject another window's stale launch selection");
         }
-        var plan = Launch.Plan(bundle, new(SeparateUser: false), home);
+        var plan = Launch.Plan(bundle, new(), home);
         check(plan.WorkingDirectory == old && plan.ArgumentList.Contains("--base-directory") &&
             plan.ArgumentList.Contains(bundle.Core) && plan.ArgumentList.Contains(Path.Combine(home, "users", Older.Sha)),
             "Managed launch shares data root and isolates user directory even with original settings");

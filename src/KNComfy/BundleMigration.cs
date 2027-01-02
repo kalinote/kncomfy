@@ -55,7 +55,6 @@ internal sealed class BundleMigration
 {
     readonly Bundle target;
     readonly string profile;
-    readonly bool separate;
     readonly string workflowSource;
     readonly string sourceCore;
     internal string Source { get; }
@@ -66,11 +65,10 @@ internal sealed class BundleMigration
     internal List<string> Skipped { get; } = [];
     internal bool Shared { get; }
 
-    internal static string WorkflowFolder(Bundle b, string profile, bool separate)
+    internal static string WorkflowFolder(Bundle b, string profile)
     {
         var active = new CoreManager(b, profile).Resolve();
-        var user = active.Release != null || separate ? active.UserDirectory : Path.Combine(b.Core, "user");
-        return Path.Combine(user, "default", "workflows");
+        return Path.Combine(active.UserDirectory, "default", "workflows");
     }
 
     static bool Inside(string parent, string path) => InstanceCatalog.Same(parent, path) ||
@@ -83,11 +81,10 @@ internal sealed class BundleMigration
             if (Path.Exists(part.FullName)) LocalFiles.Plain(part.FullName);
     }
 
-    internal BundleMigration(Bundle target, string profile, bool separate, string source, string? customWorkflows = null)
+    internal BundleMigration(Bundle target, string profile, string source, string? customWorkflows = null)
     {
         this.target = target;
         this.profile = profile;
-        this.separate = separate;
         (Source, sourceCore) = Bundle.Locate(source);
         if (!File.Exists(Path.Combine(sourceCore, "main.py")) || !Inside(Source, sourceCore))
             throw new IOException("请选择旧整合包根目录或包含 main.py 的 ComfyUI 目录。");
@@ -95,7 +92,7 @@ internal sealed class BundleMigration
             : Path.TrimEndingDirectorySeparator(Path.GetFullPath(customWorkflows));
         if (customWorkflows != null && !Directory.Exists(workflowSource)) throw new IOException("工作流来源目录不可用。");
         Models = Path.Combine(target.Core, "models");
-        Workflows = WorkflowFolder(target, profile, separate);
+        Workflows = WorkflowFolder(target, profile);
         foreach (var path in new[] { sourceCore, target.Core, profile, workflowSource, Models, Workflows }) PlainPath(path);
         foreach (var from in new[] { Source, workflowSource })
             foreach (var to in new[] { target.Root, profile, Workflows })
@@ -185,7 +182,7 @@ internal sealed class BundleMigration
         PlainPath(target.Core);
         PlainPath(profile);
         using var guard = new PluginManager(target, profile).Acquire();
-        if (!InstanceCatalog.Same(Workflows, WorkflowFolder(target, profile, separate)))
+        if (!InstanceCatalog.Same(Workflows, WorkflowFolder(target, profile)))
             throw new IOException("核心已切换，请重新扫描。");
         foreach (var drive in chosen.Where(i => !i.Exists).GroupBy(i => Path.GetPathRoot(i.To)!, StringComparer.OrdinalIgnoreCase))
             if (drive.Key.Length == 3 &&

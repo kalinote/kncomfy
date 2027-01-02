@@ -55,12 +55,20 @@ internal static class Program
             var defaults = profiles.Load(bundle);
             Check(defaults == new Options(CpuVae: true), "Legacy CPU VAE only");
             var plan = Launch.Plan(bundle, defaults, home);
-            Check(plan.ArgumentList.Contains("--disable-all-custom-nodes") && plan.ArgumentList.Contains("--user-directory") &&
+            Check(!plan.ArgumentList.Contains("--disable-all-custom-nodes") && !plan.ArgumentList.Contains("--user-directory") &&
                   plan.ArgumentList.Contains("127.0.0.1") && plan.ArgumentList.Contains("--cpu-vae") &&
                   plan.WorkingDirectory == core && !plan.Environment.ContainsKey("PYTHONPATH") &&
-                  !plan.Environment.ContainsKey("SITE_ENHANCED_EXPERIENCE_OPTS"), "Protected launch plan");
-            var changed = new Options(9001, 4, false, false, false);
+                  !plan.Environment.ContainsKey("SITE_ENHANCED_EXPERIENCE_OPTS"), "Normal start uses enabled plugins and the default user directory");
+            Directory.CreateDirectory(profiles.Folder(bundle));
+            File.WriteAllText(Path.Combine(profiles.Folder(bundle), "settings.json"),
+                """{"Port":9123,"Memory":0,"CpuVae":true,"SkipNodes":true,"SeparateUser":true,"SafeMode":true}""");
+            Check(profiles.Load(bundle) == defaults with { Port = 9123 } && defaults.AutoOpenBrowser &&
+                plan.ArgumentList.Contains("--disable-auto-launch"), "Old profiles opt in and only KNComfy opens the browser");
+            var changed = new Options(9001, 4, false, AutoOpenBrowser: false);
             profiles.Save(bundle, changed);
+            var safe = Diagnosis.Adjust(changed, Remedy.Safe, _ => true);
+            try { profiles.Save(bundle, safe); throw new Exception("Persisted safe mode"); }
+            catch (ArgumentOutOfRangeException) { Check(profiles.Load(bundle) == changed, "Safe start cannot replace a normal profile"); }
             var changedPlan = Launch.Plan(bundle, profiles.Load(bundle), home);
             Check(profiles.Load(bundle) == changed && changedPlan.ArgumentList.Contains("--cpu") &&
                 !changedPlan.ArgumentList.Contains("--disable-all-custom-nodes") && !changedPlan.ArgumentList.Contains("--user-directory"), "Independent saved profile");
@@ -110,8 +118,11 @@ internal static class Program
         // Never invoke the test target's bundled Python or any real custom nodes.
         File.WriteAllText(bundle.Entry, """
             import sys, http.server
-            assert '--disable-all-custom-nodes' in sys.argv
-            assert '--user-directory' in sys.argv
+            safe = False
+            assert ('--disable-all-custom-nodes' in sys.argv) == safe
+            assert ('--user-directory' in sys.argv) == safe
+            if safe:
+                assert '--cpu' in sys.argv and 'diagnostic-user' in sys.argv[sys.argv.index('--user-directory')+1]
             port = int(sys.argv[sys.argv.index('--port')+1])
             class Handler(http.server.BaseHTTPRequestHandler):
                 def do_GET(self):
@@ -145,16 +156,17 @@ internal static class Program
             catch (IOException ex) { locked = ex.Message.Contains("锁定"); }
             Check(locked && session.Running, "Reject duplicate instance on another port");
             var parallelRoot = Directory.CreateDirectory(Path.Combine(home, "parallel", "ComfyUI")).FullName;
-            File.Copy(bundle.Entry, Path.Combine(parallelRoot, "main.py"));
+            File.WriteAllText(Path.Combine(parallelRoot, "main.py"),
+                File.ReadAllText(bundle.Entry).Replace("safe = False", "safe = True"));
             var b = Bundle.Scan(parallelRoot);
             using var parallel = new Session();
             using var secondReady = new ManualResetEventSlim();
             try
             {
-                parallel.Start(b with { Python = Path.GetFullPath(interpreter) }, new(available),
+                parallel.Start(b with { Python = Path.GetFullPath(interpreter) }, Diagnosis.Adjust(new(available), Remedy.Safe),
                     new ProfileStore(home).Folder(b), line => { if (line == "ready") secondReady.Set(); });
                 Check(secondReady.Wait(10000) && parallel.Running && session.Running && !Launch.Available(available),
-                    "Two independent instances can run simultaneously on different ports");
+                    "Normal and diagnostic servers can run simultaneously on different ports");
             }
             finally { parallel.Stop(); }
             Check(SpinWait.SpinUntil(() => !parallel.Running, 5000) && session.Running,
@@ -183,6 +195,16 @@ internal static class Program
         Check(confirm.IsEnabled && available.Chosen && !skipped.Chosen, "Select all preserves skipped entries");
         migration.Close();
         var window = new MainWindow();
+        var opened = new List<string>();
+        var settings = new Options(9210);
+        window.ServiceReady(1, settings, opened.Add);
+        window.ServiceReady(1, settings, opened.Add);
+        Check(window.Browser.IsEnabled && opened.SequenceEqual(["http://127.0.0.1:9210/"]),
+            "Repeated readiness opens the configured local URL exactly once");
+        window.Browser.IsEnabled = false;
+        window.ServiceReady(2, settings with { AutoOpenBrowser = false }, opened.Add);
+        Check(window.Browser.IsEnabled && opened.Count == 1, "Opt-out preserves manual browser access");
+        window.Browser.IsEnabled = false;
         Check(window.Icon != null, "Application window has an embedded icon");
         var chrome = WindowChrome.GetWindowChrome(window);
         Check(!chrome.UseAeroCaptionButtons && chrome.ResizeBorderThickness.Top > 0 &&
@@ -193,6 +215,8 @@ internal static class Program
             "Caption buttons are interactive and have accessible names");
         var body = (FrameworkElement)window.Content;
         var nav = (ListBox)window.FindName("Nav");
+        Check(window.FindName("SkipNodes") == null && window.FindName("SeparateUser") == null &&
+            window.Diagnostics.IsAncestorOf(window.SafeStart), "Only troubleshooting offers safe start");
         nav.SelectedIndex = 8;
         if (window.CanManage)
         {
@@ -205,6 +229,8 @@ internal static class Program
         nav.SelectedIndex = 6;
         var edit = (TextBox)window.FindName("Port");
         var oldPort = edit.Text;
+        var autoOpen = window.AutoOpenBrowser.IsChecked;
+        window.AutoOpenBrowser.IsChecked = false;
         edit.Text = "0";
         var fix = (Button)window.FindName("FixChecks");
         Check(fix.IsEnabled, "Troubleshooting offers one-click repair for invalid port");
@@ -213,16 +239,17 @@ internal static class Program
             "One-click repair stages a usable port");
         var undo = (Button)window.FindName("UndoChecks");
         undo.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        Check(edit.Text == "0", "Undo restores exact draft without persisting it");
+        Check(edit.Text == "0" && window.AutoOpenBrowser.IsChecked == false, "Undo restores exact draft without persisting it");
+        window.AutoOpenBrowser.IsChecked = autoOpen;
         edit.Text = oldPort;
         nav.SelectedIndex = 10;
         Check(((Grid)window.FindName("Disk")).Visibility == Visibility.Visible &&
             !((Button)window.FindName("DeleteDisk")).IsEnabled, "Storage starts without a destructive selection");
         var samples = new List<StorageEntry>
         {
-            new("envs/original/active", StorageKind.Bound, "Python 3.12.10   ·   PyTorch 2.11.0   ·   CUDA 13.0", "原始核心",
+            new("envs/original/active", StorageKind.Bound, "Python 3.12.10   ·   PyTorch 2.11.0   ·   CUDA 13.0", "安装目录中的核心",
                 DateTime.Today, 5600000000, 4400000000, 63000, 63000, "", "核心正在使用"),
-            new("envs/original/history", StorageKind.History, "Python 3.12.10   ·   PyTorch 2.10.0   ·   CPU", "原始核心",
+            new("envs/original/history", StorageKind.History, "Python 3.12.10   ·   PyTorch 2.10.0   ·   CPU", "安装目录中的核心",
                 DateTime.Today, 1900000000, 1900000000, 52000, 0, "", ""),
             new("downloads/torch.whl", StorageKind.Download, "torch-2.11.0+cu130-cp312-cp312-win_amd64.whl", "实例缓存",
                 DateTime.Today, 1800000000, 1800000000, 1, 0, "", "")

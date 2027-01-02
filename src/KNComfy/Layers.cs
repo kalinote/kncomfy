@@ -115,8 +115,8 @@ public static class Layers
         var packages = Path.Combine(job, "packages");
         async Task Pip(params string[] arguments)
         {
-            var info = candidate == null ? Launch.Plan(b, new(SkipNodes: false), profile) :
-                Launch.PlanFor(b, new(SkipNodes: coreOnly), profile, new CoreManager(b, profile).Resolve(), candidate);
+            var info = candidate == null ? Launch.Plan(b, new(), profile) :
+                Launch.PlanFor(b, new() { SafeMode = coreOnly }, profile, new CoreManager(b, profile).Resolve(), candidate);
             info.WorkingDirectory = job;
             info.Environment["TEMP"] = info.Environment["TMP"] = job;
             info.ArgumentList.Clear();

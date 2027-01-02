@@ -34,7 +34,7 @@ internal sealed record DiagnosticReport(DateTimeOffset Created, Dictionary<strin
         if (options is { Valid: true })
         {
             info["启动设置"] = $"{new[] { "自动", "低显存", "极低显存", "高显存", "CPU" }[options.Memory]} · " +
-                (options.SkipNodes ? "禁用插件" : "启用插件") + (options.SeparateUser || core != null ? " · 独立用户目录" : " · 原用户目录") +
+                options.ModeLabel(core) +
                 (options.CpuVae ? " · CPU VAE" : "");
         }
         if (probe?.Dependencies is { } deps)

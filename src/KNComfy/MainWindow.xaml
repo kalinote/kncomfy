@@ -295,7 +295,7 @@
                         </UniformGrid>
                         <Border Style="{StaticResource Card}">
                             <StackPanel>
-                                <TextBlock Style="{StaticResource Title}" Text="当前整合包"/>
+                                <TextBlock Style="{StaticResource Title}" Text="当前安装目录"/>
                                 <TextBlock Name="RootText" Style="{StaticResource Hint}" Margin="0,7,0,16"/>
                                 <UniformGrid Columns="4">
                                     <Button Margin="0,0,6,0" Click="OpenFolder" Tag="." Content="核心目录"/>
@@ -334,11 +334,9 @@
                                         </ComboBox>
                                     </StackPanel>
                                 </UniformGrid>
+                                <CheckBox Name="AutoOpenBrowser" Content="ComfyUI 启动完成后自动打开默认浏览器" Click="Edited"/>
                                 <CheckBox Name="CpuVae" Content="在 CPU 上运行 VAE" Click="Edited"/>
-                                <CheckBox Name="SkipNodes" Content="启动时禁用所有自定义节点" Click="Edited"/>
-                                <TextBlock Style="{StaticResource Hint}" Text="不会改名或移动插件。取消勾选后，第三方节点可能自行联网、执行脚本或修改依赖。"/>
-                                <CheckBox Name="SeparateUser" Content="原整合包使用独立用户目录（独立核心始终隔离）" Click="Edited"/>
-                                <TextBlock Style="{StaticResource Hint}" Text="默认隔离工作流、设置和数据库。取消后可访问原有工作流，ComfyUI 也可能写入原用户目录。模型和输入输出目录始终共用。"/>
+                                <TextBlock Style="{StaticResource Hint}" Margin="0,12,0,0" Text="启动时会加载当前核心的工作流和已启用的插件。插件可运行代码，请在「自定义节点」中禁用不信任的插件。"/>
                             </StackPanel>
                         </Border>
                         <Border Style="{StaticResource Card}" Margin="0,16,0,0">
@@ -364,10 +362,10 @@
                                     <TextBlock Name="SelectedCore" FontSize="21" FontWeight="SemiBold" Margin="0,4,0,0" TextTrimming="CharacterEllipsis"/>
                                 </StackPanel>
                             </DockPanel>
-                            <TextBlock Style="{StaticResource Hint}" Margin="0,12" Text="独立核心使用各自的工作流、设置和数据库。默认沿用整合包 Python，可在「运行环境」为每个核心单独安装。"/>
+                            <TextBlock Style="{StaticResource Hint}" Margin="0,12" Text="独立核心使用各自的工作流、设置和数据库。默认沿用安装目录中的 Python，可在「运行环境」为每个核心单独安装。"/>
                             <StackPanel Orientation="Horizontal">
                                 <Button Name="RollbackButton" Click="RollbackCore" Content="回滚" Margin="0,0,10,0"/>
-                                <Button Name="OriginalButton" Click="OriginalCore" Content="恢复原整合包"/>
+                                <Button Name="OriginalButton" Click="OriginalCore" Content="切回安装目录中的核心"/>
                             </StackPanel>
                         </StackPanel>
                     </Border>
@@ -403,7 +401,7 @@
                         <Border Style="{StaticResource Card}">
                             <StackPanel>
                                 <DockPanel>
-                                    <Button Name="UseBundled" DockPanel.Dock="Right" Content="恢复整合包 Python" Click="RestoreInterpreter"/>
+                                    <Button Name="UseBundled" DockPanel.Dock="Right" Content="切回默认 Python" Click="RestoreInterpreter"/>
                                     <StackPanel>
                                         <TextBlock Name="RuntimeCore" Style="{StaticResource Hint}"/>
                                         <TextBlock Name="RuntimeTitle" FontSize="17" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,5,10,0" Foreground="{StaticResource Accent}"/>
@@ -603,9 +601,11 @@
                             <Button Name="FixChecks" DockPanel.Dock="Right" Style="{StaticResource Primary}" Content="一键修复"
                                     Click="FixDiagnostic" MinWidth="105" Margin="12,0,0,0"/>
                             <Button Name="UndoChecks" DockPanel.Dock="Right" Content="撤销设置" Click="UndoDiagnostics" Margin="10,0,0,0"/>
+                            <Button Name="SafeStart" DockPanel.Dock="Right" Content="安全启动" Click="StartSafe" Margin="10,0,0,0"
+                                    ToolTip="本次使用 CPU 和诊断用户目录，跳过第三方插件。停止后恢复正常启动。"/>
                             <StackPanel>
                                 <TextBlock Name="DiagnosticCount" FontWeight="SemiBold"/>
-                                <TextBlock Style="{StaticResource Hint}" Margin="0,5,0,0" Text="优先临时调整启动设置。修复依赖时会先列出变更，确认后创建副本。"/>
+                                <TextBlock Style="{StaticResource Hint}" Margin="0,5,0,0" Text="安全启动仅本次使用 CPU 和诊断用户目录，跳过第三方插件。"/>
                             </StackPanel>
                         </DockPanel>
                     </Border>
@@ -772,8 +772,8 @@
                                     <Button DockPanel.Dock="Right" Content="指定目录" Margin="8,0,0,0" Click="ChooseWorkflowSource"/>
                                     <TextBlock DockPanel.Dock="Left" Text="个人工作流" Margin="0,0,12,0"/>
                                     <ComboBox Name="WorkflowLocation" SelectionChanged="ImportSourceChanged" MinHeight="36" SelectedIndex="0">
-                                        <ComboBoxItem Content="原版用户目录 · default / workflows"/>
-                                        <ComboBoxItem Content="KNComfy 当前核心的独立用户目录"/>
+                                        <ComboBoxItem Content="默认用户目录 · default / workflows"/>
+                                        <ComboBoxItem Content="KNComfy 旧版或版本专属用户目录"/>
                                         <ComboBoxItem Content="自定义 workflows 目录"/>
                                     </ComboBox>
                                 </DockPanel>

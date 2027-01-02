@@ -99,7 +99,7 @@ public static class DependencyCheck
         CancellationToken token)
     {
         var target = new CoreManager(bundle, profile).Resolve();
-        var plan = Launch.PlanFor(bundle, new(SkipNodes: false), profile, target, runtime);
+        var plan = Launch.PlanFor(bundle, new(), profile, target, runtime);
         var paths = plan.Environment.TryGetValue("PYTHONPATH", out var value) ? value!.Split(';') : Array.Empty<string>();
         List<string[]> files = [["ComfyUI", Path.Combine(target.Directory, "requirements.txt")]];
         foreach (var node in bundle.Nodes.Where(n => !n.Disabled && n.HasRequirements))

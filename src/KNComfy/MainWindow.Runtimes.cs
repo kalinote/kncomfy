@@ -25,9 +25,9 @@ public partial class MainWindow
         RepairPanel.Visibility = Visibility.Collapsed;
         RuntimeChoices.ItemsSource = null;
         Issues.ItemsSource = null;
-        AuditStatus.Text = "按当前解释器核对核心、已安装包及启用插件的依赖，含启动时全局禁用的插件。仅检查声明，不执行插件脚本。";
+        AuditStatus.Text = "按当前解释器核对核心、已安装包及启用插件的依赖。仅检查声明，不执行插件脚本。";
         RuntimeCore.Text = selection.Active == null ? Cores.Original : "独立核心   /   " + selection.Active;
-        RuntimeTitle.Text = $"整合包   ·   Python {selected.PythonVersion}   ·   PyTorch {selected.Torch}";
+        RuntimeTitle.Text = $"当前安装目录   ·   Python {selected.PythonVersion}   ·   PyTorch {selected.Torch}";
         RuntimePath.Text = selected.Python;
         RuntimeStatus.Text = "环境选择按核心保存，切换或回滚核心时自动跟随。";
         RuntimeCount.Text = "尚未为此核心安装独立环境。";
@@ -53,7 +53,7 @@ public partial class MainWindow
         RuntimePicker.Visibility = RuntimeChoices.Items.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         if (RuntimeChoices.Items.Count > 0)
         {
-            RuntimeCount.Text = $"本核心有 {RuntimeChoices.Items.Count} 个独立环境。恢复整合包 Python 会保留所有独立环境。";
+            RuntimeCount.Text = $"本核心有 {RuntimeChoices.Items.Count} 个独立环境。切回默认 Python 会保留所有独立环境。";
             RuntimeChoices.SelectedIndex = 0;
         }
         LoadSnapshots();
@@ -112,8 +112,8 @@ public partial class MainWindow
     private async void RestoreInterpreter(object sender, RoutedEventArgs e)
     {
         var manager = Environments;
-        await ExecuteJob("恢复整合包 Python", $"仅取消当前核心的独立环境绑定。\n{bundle?.Python}",
-            (_, _) => { manager.Select(null); return Task.FromResult("已恢复使用整合包 Python。"); }, RuntimeStatus);
+        await ExecuteJob("切回默认 Python", $"仅取消当前核心的独立环境绑定。\n{bundle?.Python}",
+            (_, _) => { manager.Select(null); return Task.FromResult("已切回默认 Python。"); }, RuntimeStatus);
     }
 
     private async void InspectDependencies(object sender, RoutedEventArgs e) => await Audit(false);

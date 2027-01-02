@@ -49,8 +49,8 @@ internal static class RecoveryTests
         check(manager.Active()!.Id == id && manager.Installed().Count == 1, "Failed restore preserves active runtime");
         var coreLayer = Directory.CreateDirectory(Path.Combine(env, "libraries", "repair-1-core")).FullName;
         var nodeLayer = Directory.CreateDirectory(Path.Combine(env, "libraries", "repair-2-nodes")).FullName;
-        var safe = Launch.Plan(bundle, new(SkipNodes: true), profile);
-        var enabled = Launch.Plan(bundle, new(SkipNodes: false), profile);
+        var safe = Launch.Plan(bundle, new() { SafeMode = true }, profile);
+        var enabled = Launch.Plan(bundle, new(), profile);
         check(safe.Environment["PYTHONPATH"] == coreLayer &&
             enabled.Environment["PYTHONPATH"] == nodeLayer + ";" + coreLayer,
             "Core repairs remain available when plugin layers are disabled");

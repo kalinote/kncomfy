@@ -27,7 +27,7 @@ public static class CompatibilityCheck
             var fresh = Bundle.Scan(bundle.Root);
             var target = new CoreManager(fresh, profile).Resolve();
             var runtime = new RuntimeManager(fresh, profile, target.Release).Active();
-            var plan = Launch.PlanFor(fresh, options with { SkipNodes = true, SeparateUser = true }, profile, target, runtime);
+            var plan = Launch.PlanFor(fresh, options with { SafeMode = true }, profile, target, runtime);
             if (fresh.Core != bundle.Core || target.Release != expectedCore ||
                 !plan.FileName.Equals(expectedPython, StringComparison.OrdinalIgnoreCase))
                 throw new IOException("实例、核心或解释器已变化，请先重新扫描。");

@@ -5,7 +5,7 @@ namespace KNComfy;
 
 public enum Remedy
 {
-    None, Port, LowMemory, Cpu, Isolate, SkipNodes, Safe, Dependencies, Runtime, Core,
+    None, Port, LowMemory, Cpu, Safe, Dependencies, Runtime, Core,
     Models, Storage, Downloads, Logs, Instance, Plugins, Settings, PromptFiles
 }
 
@@ -17,13 +17,13 @@ public sealed record Diagnosis(string Code, string Title, string Advice, Remedy 
     public string Button => Action switch
     {
         Remedy.Port => "换用空闲端口", Remedy.LowMemory => "切换低显存", Remedy.Cpu => "切换 CPU",
-        Remedy.Isolate => "隔离用户目录", Remedy.SkipNodes => "临时禁用插件", Remedy.Safe => "安全设置",
+        Remedy.Safe => "安全启动",
         Remedy.Dependencies => "检查并修复依赖", Remedy.Runtime => "查看运行环境", Remedy.Core => "查看核心版本",
         Remedy.Models or Remedy.Instance => "管理实例", Remedy.Storage => "查看存储", Remedy.Downloads => "下载中心",
         Remedy.PromptFiles => "补齐本地推理组件",
         Remedy.Logs => "查看日志", Remedy.Plugins => "管理插件", Remedy.Settings => "启动设置", _ => "无需处理"
     };
-    public bool Temporary => Action is Remedy.Port or Remedy.LowMemory or Remedy.Cpu or Remedy.Isolate or Remedy.SkipNodes or Remedy.Safe;
+    public bool Temporary => Action is Remedy.Port or Remedy.LowMemory or Remedy.Cpu;
 
     public static Options Adjust(Options original, Remedy action, Func<int, bool>? available = null)
     {
@@ -43,9 +43,11 @@ public sealed record Diagnosis(string Code, string Title, string Advice, Remedy 
             Remedy.Port => original with { Port = NextPort() },
             Remedy.LowMemory => original with { Memory = original.Memory is 1 or 2 ? 2 : 1, CpuVae = true },
             Remedy.Cpu => original with { Memory = 4, CpuVae = true },
-            Remedy.Isolate => original with { SeparateUser = true },
-            Remedy.SkipNodes => original with { SkipNodes = true, SeparateUser = true },
-            Remedy.Safe => new(original.Valid && available(original.Port) ? original.Port : NextPort(), 4, true, true, true),
+            Remedy.Safe => original with
+            {
+                Port = original.Valid && available(original.Port) ? original.Port : NextPort(),
+                Memory = 4, CpuVae = true, SafeMode = true
+            },
             _ => throw new InvalidOperationException("该问题不支持修改启动参数。")
         };
     }
@@ -82,7 +84,7 @@ public sealed class StartupAnalyzer
             var tail = Path.GetFileName(path.TrimEnd('\\', '/', ' '));
             var changed = failed.Count < 100 && failed.Add(tail);
             issues["NODE_IMPORT"] = new("NODE_IMPORT", "自定义节点加载失败",
-                "先禁用第三方节点再启动。若核心正常，逐个排查失败节点的依赖和版本。", Remedy.SkipNodes,
+                "停止实例后点击「安全启动」。若核心正常，逐个排查失败插件的依赖和版本。", Remedy.Safe,
                 string.Join("、", failed.Take(12)).Truncate(350));
             return changed;
         }
@@ -114,7 +116,7 @@ public sealed class StartupAnalyzer
             Has("PackageNotFoundError:") || Has("comfyui-frontend-package is not installed"))
             return Add("IMPORT", "模块缺失或导入接口不兼容", "核对当前核心和插件的依赖声明。不会直接按日志中的模块名安装软件。", Remedy.Dependencies);
         if (Has("database is locked") || Has("unable to open database file") || Has("database disk image is malformed"))
-            return Add("DATABASE", "用户数据库无法打开", "关闭其他占用数据库的进程，或切换到独立用户目录。保留现有数据库。", Remedy.Isolate);
+            return Add("DATABASE", "用户数据库无法打开", "关闭占用数据库的进程，或点击「安全启动」使用诊断用户目录排查。", Remedy.Safe);
         if (Has("No space left on device") || Has("WinError 112") || Has("not enough space on the disk"))
             return Add("DISK", "磁盘空间不足", "检查实例、缓存和临时目录所在磁盘。清理前请核对所选文件。", Remedy.Storage);
         if (Has("PermissionError:") || Has("WinError 5]") || Has("Access is denied"))
@@ -124,7 +126,7 @@ public sealed class StartupAnalyzer
                 "control_net_name", "ipadapter_file", "model_name" }.Any(Has))
             return Add("MODEL", "模型文件或路径需要核对", "检查模型是否完整、目录是否已共享，以及工作流中的文件名。", Remedy.Models);
         if (Has("unrecognized arguments:") || Has("no such option:"))
-            return Add("CLI", "核心不支持当前启动参数", "核对 CLI 参数，选择兼容版本或回滚到原核心。", Remedy.Core);
+            return Add("CLI", "核心不支持当前启动参数", "核对 CLI 参数，选择兼容版本或切回安装目录中的核心。", Remedy.Core);
         if (Has("CERTIFICATE_VERIFY_FAILED") || Has("ProxyError:") || Has("Failed to establish a new connection") ||
             Has("Temporary failure in name resolution") || Has("getaddrinfo failed"))
             return Add("NETWORK", "网络连接或证书校验失败", "核对网络与系统时间。启动器代理仅用于管理任务，插件联网需另行配置。", Remedy.Downloads);
@@ -143,7 +145,7 @@ public sealed class StartupAnalyzer
     {
         if (stopped || (code == 0 && ready)) return;
         var title = ready ? "服务意外退出" : "服务就绪前退出";
-        issues["EXIT"] = new("EXIT", title, "查看此次启动的错误。可先使用 CPU、禁用第三方节点和独立用户目录验证核心。",
+        issues["EXIT"] = new("EXIT", title, "查看此次启动的错误。可点击「安全启动」验证核心。",
             Remedy.Safe, $"退出码 {code}   ·   0x{code:X8}");
     }
 }

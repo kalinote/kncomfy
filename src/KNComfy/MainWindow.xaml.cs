@@ -99,7 +99,7 @@ public partial class MainWindow : Window
 
     private void Choose(object sender, RoutedEventArgs e)
     {
-        var pick = new OpenFolderDialog { Title = "选择整合包根目录或 ComfyUI 目录" };
+        var pick = new OpenFolderDialog { Title = "选择安装目录或 ComfyUI 核心目录" };
         if (pick.ShowDialog(this) == true) ActivateInstance(pick.FolderName);
     }
 
@@ -120,9 +120,8 @@ public partial class MainWindow : Window
             bundle = result;
             Port.Text = saved.Port.ToString();
             Memory.SelectedIndex = saved.Memory;
+            AutoOpenBrowser.IsChecked = saved.AutoOpenBrowser;
             CpuVae.IsChecked = saved.CpuVae;
-            SkipNodes.IsChecked = saved.SkipNodes;
-            SeparateUser.IsChecked = saved.SeparateUser;
             PythonVersion.Text = result.PythonVersion;
             TorchVersion.Text = result.Torch;
             LoadCatalogs(result);
@@ -149,8 +148,11 @@ public partial class MainWindow : Window
     private Options? Current()
     {
         if (!int.TryParse(Port.Text, out int port) || port is < 1 or > 65535 || Memory.SelectedIndex < 0) return null;
-        return new(port, Memory.SelectedIndex, CpuVae.IsChecked == true, SkipNodes.IsChecked == true, SeparateUser.IsChecked == true);
+        return ReadOptions(port);
     }
+
+    private Options ReadOptions(int port) => new(port, Math.Max(0, Memory.SelectedIndex), CpuVae.IsChecked == true,
+        AutoOpenBrowser.IsChecked == true);
 
     private void Edited(object sender, RoutedEventArgs e)
     {
@@ -160,7 +162,7 @@ public partial class MainWindow : Window
     private void UpdatePreview()
     {
         if (bundle == null) return;
-        var options = Current();
+        var options = active ?? Current();
         Save.IsEnabled = session == null && options != null;
         Power.IsEnabled = session != null || (bundle.Ready && options != null);
         if (options == null)
@@ -180,10 +182,9 @@ public partial class MainWindow : Window
             Power.IsEnabled = session != null;
             return;
         }
-        var nodes = options.SkipNodes ? "禁用节点" : "加载节点";
-        var user = options.SeparateUser || selection.Active != null ? "独立用户目录" : "原用户目录";
-        Summary.Text = bundle.Ready ? $"127.0.0.1:{options.Port}   ·   {nodes}   ·   {user}" : "请检查 Python 与 ComfyUI 目录，或重新选择整合包。";
-        SettingStatus.Text = session == null ? "修改对下次启动生效。保存后此整合包会记住设置。" : "停止实例后才能修改设置。";
+        Summary.Text = bundle.Ready ? $"127.0.0.1:{options.Port}   ·   {options.ModeLabel(selection.Active)}" : "请检查 Python 与 ComfyUI 目录，或重新选择安装目录。";
+        SettingStatus.Text = session == null ? "修改对下次启动生效。保存后此实例会记住设置。" :
+            options.SafeMode ? "正在安全启动，仅本次使用诊断参数。停止后恢复正常启动。" : "停止实例后才能修改设置。";
     }
 
     private void SaveOptions(object sender, RoutedEventArgs e)
@@ -218,18 +219,21 @@ public partial class MainWindow : Window
             return;
         }
         if (bundle == null || Current() is not { } options) return;
-        if ((!options.SkipNodes || (!options.SeparateUser && selection.Active == null)) &&
-            MessageBox.Show(this, "当前设置允许加载第三方节点或使用原用户目录。ComfyUI 或插件可能写入原配置、联网或修改依赖。继续启动吗？",
-                "确认启动设置", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+        StartSession(options);
+    }
+
+    private void StartSession(Options options)
+    {
+        if (bundle == null || session != null || operation != null) return;
         var run = new Session();
         try
         {
-            Write("准备启动  " + Command.Text);
             startup = new();
             lastExit = null;
             Checks();
             run.Start(bundle, options, profiles.Folder(bundle), line => Dispatcher.InvokeAsync(() => ReceiveLog(run, line)),
                 selection, runtime?.Interpreter ?? bundle.Python);
+            Write((options.SafeMode ? "安全启动  " : "启动  ") + run.Command);
             session = run;
             active = options;
             stopping = false;
@@ -245,7 +249,7 @@ public partial class MainWindow : Window
             startup.Accept(ex.Message);
             State.Text = "启动失败  ·  按 F1 查看诊断";
             Checks();
-            DiagnosticsClick(this, e);
+            DiagnosticsClick(this, new RoutedEventArgs());
             Error(ex);
         }
     }
@@ -253,7 +257,7 @@ public partial class MainWindow : Window
     private async void Poll(object? sender, EventArgs e)
     {
         var run = session;
-        if (run == null || active == null) return;
+        if (run == null || active is not { } options) return;
         if (!run.Running)
         {
             timer.Stop();
@@ -279,18 +283,23 @@ public partial class MainWindow : Window
         probing = true;
         try
         {
-            using var response = await probe.GetAsync(active.Address + "api/system_stats", HttpCompletionOption.ResponseHeadersRead);
+            using var response = await probe.GetAsync(options.Address + "api/system_stats", HttpCompletionOption.ResponseHeadersRead);
             if (session == run && run.Running && !stopping && response.IsSuccessStatusCode &&
                 response.Content.Headers.ContentType?.MediaType == "application/json")
-            {
-                Browser.IsEnabled = true;
-                State.Text = startup.FailedNodes == 0 ? $"运行中  ·  PID {run.Id}" : $"运行中  ·  {startup.FailedNodes} 个插件加载失败";
-                Checks();
-                Write("服务已就绪，可以打开网页。");
-            }
+                ServiceReady(run.Id, options, Open);
         }
         catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException) { }
         finally { probing = false; }
+    }
+
+    internal void ServiceReady(int pid, Options options, Action<string> openBrowser)
+    {
+        if (Browser.IsEnabled) return;
+        Browser.IsEnabled = true;
+        State.Text = startup.FailedNodes == 0 ? $"运行中  ·  PID {pid}" : $"运行中  ·  {startup.FailedNodes} 个插件加载失败";
+        Checks();
+        Write($"服务已就绪  ·  {options.Address}");
+        if (options.AutoOpenBrowser) openBrowser(options.Address);
     }
 
     private bool ConfirmStop() => session?.Running != true || stopping ||

@@ -38,9 +38,9 @@ internal static class PluginTests
             var dir = Directory.CreateDirectory(Path.Combine(bundle.Root, ".kncomfy", "compat-v1", pkg));
             File.WriteAllText(Path.Combine(dir.FullName, "__init__.py"), "");
         }
-        var enabled = new Options(SkipNodes: false);
+        var enabled = new Options();
         check(Launch.Plan(simulated, enabled, home).Environment["PYTHONPATH"]!.Contains("compat-v1"), "Targeted compatibility packages");
-        check(!Launch.Plan(simulated, new(), home).Environment.ContainsKey("PYTHONPATH"), "No compatibility overlay with all nodes disabled");
+        check(!Launch.Plan(simulated, new() { SafeMode = true }, home).Environment.ContainsKey("PYTHONPATH"), "No compatibility overlay with all nodes disabled");
         check(!Launch.Plan(simulated with { Torch = "2.9.0" }, enabled, home).Environment.ContainsKey("PYTHONPATH"), "Do not override other Torch versions");
         var git = PluginManager.Git;
         if (git == null) { Console.WriteLine("SKIP Git for Windows unavailable"); return; }

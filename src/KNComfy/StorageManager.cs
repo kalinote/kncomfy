@@ -174,7 +174,7 @@ public sealed class StorageManager(Bundle bundle, string profile)
                 if (!CoreKey(group.Name)) continue;
                 LocalFiles.Plain(group.FullName);
                 bool original = group.Name == "original";
-                string core = original ? "原始核心" : group.Name[..10];
+                string core = original ? "安装目录中的核心" : group.Name[..10];
                 var location = Path.Combine(coreRoot, group.Name);
                 bool missing = !original && !Path.Exists(location) && selection.Active?.Sha != group.Name &&
                     !selection.History.Any(x => x?.Sha == group.Name);

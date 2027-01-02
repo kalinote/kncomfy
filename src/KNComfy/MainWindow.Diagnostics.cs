@@ -38,7 +38,7 @@ public partial class MainWindow
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         { items.Add(new("LEGACY_FILES", "旧组件检查未完成", "请核对目录访问权限。", Remedy.Logs, ex.Message)); }
-        var port = Current()?.Port;
+        var port = (active ?? Current())?.Port;
         bool ok = port.HasValue && (session != null || Launch.Available(port.Value));
         items.Add(new("PORT", ok ? "本机端口" : "端口无效或已被占用",
             ok ? "仅监听本机回环地址。" : "换用附近的空闲端口，保留占用当前端口的进程。",
@@ -46,7 +46,7 @@ public partial class MainWindow
                 $"127.0.0.1:{port}" + (session != null ? "  ·  本次会话" : ""), !ok));
 
         if (invalidSelection)
-            items.Add(new("CORE", "核心选择无效", "核对核心文件，或从核心版本页恢复原始核心。", Remedy.Core, CoreStatus.Text));
+            items.Add(new("CORE", "核心选择无效", "核对核心文件，或从核心版本页切回安装目录中的核心。", Remedy.Core, CoreStatus.Text));
         if (runtimeError != null)
             items.Add(new("RUNTIME", "环境绑定无效", "选择有效的环境，或恢复实例自带的 Python。", Remedy.Runtime, runtimeError));
         else if (runtime != null)
@@ -139,7 +139,7 @@ public partial class MainWindow
         FindingEvidence.Text = row?.Evidence ?? "";
         FindingEvidence.Visibility = string.IsNullOrEmpty(row?.Evidence) ? Visibility.Collapsed : Visibility.Visible;
         FindingAction.Content = row?.Button;
-        FindingAction.Visibility = row == null || row.Action == Remedy.None ? Visibility.Collapsed : Visibility.Visible;
+        FindingAction.Visibility = row == null || row.Action is Remedy.None or Remedy.Safe ? Visibility.Collapsed : Visibility.Visible;
         DiagnosticState();
     }
 
@@ -148,6 +148,7 @@ public partial class MainWindow
         var idle = session == null && operation == null;
         var row = SelectedDiagnosis;
         CheckDeep.IsEnabled = CanManage && runtimeError == null && !invalidSelection && Current() != null;
+        SafeStart.IsEnabled = CanManage && runtimeError == null && !invalidSelection;
         RefreshChecks.IsEnabled = idle;
         ExportChecks.IsEnabled = bundle != null && operation == null;
         StopChecks.Visibility = operation == null ? Visibility.Collapsed : Visibility.Visible;
@@ -192,6 +193,18 @@ public partial class MainWindow
         finally { operation = null; UpdatePreview(); Checks(); ManagementState(); }
     }
 
+    void StartSafe(object sender, RoutedEventArgs e)
+    {
+        if (!SafeStart.IsEnabled || session != null || operation != null) return;
+        try
+        {
+            var options = Diagnosis.Adjust(Current() ?? ReadOptions(0), Remedy.Safe);
+            Nav.SelectedIndex = Array.IndexOf(pages, Home);
+            StartSession(options);
+        }
+        catch (Exception ex) { Error(ex); }
+    }
+
     void StageOptions(Options proposed, string? port = null)
     {
         loading = true;
@@ -199,9 +212,8 @@ public partial class MainWindow
         {
             Port.Text = port ?? proposed.Port.ToString();
             Memory.SelectedIndex = proposed.Memory;
+            AutoOpenBrowser.IsChecked = proposed.AutoOpenBrowser;
             CpuVae.IsChecked = proposed.CpuVae;
-            SkipNodes.IsChecked = proposed.SkipNodes;
-            SeparateUser.IsChecked = proposed.SeparateUser;
         }
         finally { loading = false; }
         compatibility = null;
@@ -215,8 +227,7 @@ public partial class MainWindow
         if (session != null || operation != null) return;
         try
         {
-            var before = Current() ?? new Options(0, Math.Max(0, Memory.SelectedIndex), CpuVae.IsChecked == true,
-                SkipNodes.IsChecked == true, SeparateUser.IsChecked == true);
+            var before = Current() ?? ReadOptions(0);
             var next = before;
             var actions = changes.Distinct().ToList();
             if (!before.Valid && !actions.Contains(Remedy.Port)) actions.Insert(0, Remedy.Port);
@@ -225,8 +236,7 @@ public partial class MainWindow
             if (next == before) { DiagnosticStatus.Text = "已使用建议设置。请核对其他诊断项。"; return; }
             undo ??= (Port.Text, before);
             StageOptions(next);
-            DiagnosticStatus.Text = $"临时设置已生效   ·   端口 {next.Port}   ·   {((ComboBoxItem)Memory.SelectedItem).Content}" +
-                (next.SkipNodes ? "   ·   禁用节点" : "") + "。请重新启动验证。仅点击「保存设置」才会记住设置。";
+            DiagnosticStatus.Text = $"临时设置已生效   ·   端口 {next.Port}   ·   {((ComboBoxItem)Memory.SelectedItem).Content}。请重新启动验证。仅点击「保存设置」才会记住设置。";
         }
         catch (Exception ex) { DiagnosticStatus.Text = ex.Message; }
     }
@@ -270,7 +280,6 @@ public partial class MainWindow
     List<Remedy> QuickActions()
     {
         var actions = diagnostics.Where(x => x.Warning && x.Temporary).Select(x => x.Action).ToList();
-        if (actions.Count > 1 || diagnostics.Any(i => i.Action == Remedy.Dependencies)) actions.Remove(Remedy.Safe);
         return actions.Where(CanAdjust).ToList();
     }
 
@@ -331,7 +340,7 @@ public partial class MainWindow
     {
         if (bundle == null || operation != null) return;
         Checks();
-        var report = DiagnosticReport.Build(bundle, selection.Active, runtime, Current(), diagnostics, compatibility,
+        var report = DiagnosticReport.Build(bundle, selection.Active, runtime, active ?? Current(), diagnostics, compatibility,
             lastExit, session?.Running == true);
         var dialog = new SaveFileDialog
         {

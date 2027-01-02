@@ -5,14 +5,18 @@ using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace KNComfy;
 
-public record Options(int Port = 8188, int Memory = 0, bool CpuVae = false,
-    bool SkipNodes = true, bool SeparateUser = true)
+public record Options(int Port = 8188, int Memory = 0, bool CpuVae = false, bool AutoOpenBrowser = true)
 {
+    // Only a diagnostic session may opt in. Never inherit this from a saved profile.
+    [JsonIgnore] public bool SafeMode { get; init; }
     public bool Valid => Port is >= 1 and <= 65535 && Memory is >= 0 and <= 4;
     public string Address => $"http://127.0.0.1:{Port}/";
+    public string ModeLabel(CoreRelease? release) => SafeMode ? "安全启动  ·  CPU  ·  诊断用户目录" :
+        release == null ? "加载插件  ·  默认用户目录" : "加载插件  ·  版本专属用户目录";
 }
 
 public sealed class ProfileStore(string home)
@@ -46,7 +50,7 @@ public sealed class ProfileStore(string home)
 
     public void Save(Bundle bundle, Options options)
     {
-        if (!options.Valid) throw new ArgumentOutOfRangeException(nameof(options));
+        if (!options.Valid || options.SafeMode) throw new ArgumentOutOfRangeException(nameof(options));
         var dir = Directory.CreateDirectory(Folder(bundle)).FullName;
         var tmp = Path.Combine(dir, Guid.NewGuid() + ".tmp");
         File.WriteAllText(tmp, JsonSerializer.Serialize(options));
@@ -99,7 +103,7 @@ public static class Launch
             info.Environment.Remove("CUDA_PATH");
             info.Environment["PIP_CONFIG_FILE"] = "NUL";
         }
-        Layers.Apply(bundle, info, runtime, options.SkipNodes);
+        Layers.Apply(bundle, info, runtime, options.SafeMode);
         var args = info.ArgumentList;
         foreach (var arg in new[] { "-B", "-s", "-u", "main.py", "--listen", "127.0.0.1", "--port",
             options.Port.ToString(), "--disable-auto-launch", "--temp-directory", Path.Combine(profile, "runtime") })
@@ -120,12 +124,14 @@ public static class Launch
             args.Add("--extra-model-paths-config");
             args.Add(ModelSharing.Config(profile));
         }
-        if (options.SeparateUser || target.Release != null)
+        if (options.SafeMode || target.Release != null)
         {
             args.Add("--user-directory");
-            args.Add(target.UserDirectory);
+            args.Add(options.SafeMode
+                ? Path.Combine(profile, "runtime", "diagnostic-user", target.Release?.Sha ?? "default")
+                : target.UserDirectory);
         }
-        if (options.SkipNodes) args.Add("--disable-all-custom-nodes");
+        if (options.SafeMode) args.Add("--disable-all-custom-nodes");
         if (options.CpuVae) args.Add("--cpu-vae");
         if (runtime?.Spec.Build == "cpu" || runtime == null && bundle.Torch.EndsWith("+cpu")) args.Add("--cpu");
         else if (options.Memory != 0) args.Add(new[] { "", "--lowvram", "--novram", "--highvram", "--cpu" }[options.Memory]);
@@ -155,6 +161,7 @@ public sealed class Session : IDisposable
     public bool Running => started && !process.HasExited;
     public int ExitCode => process.ExitCode;
     public int Id => process.Id;
+    internal string Command => Launch.Preview(process.StartInfo);
 
     public void Start(Bundle bundle, Options options, string profile, Action<string> log, CoreSelection? expected = null,
         string? expectedInterpreter = null)
@@ -171,7 +178,7 @@ public sealed class Session : IDisposable
         }
         catch (IOException ex)
         {
-            throw new IOException("无法锁定实例目录，请检查其他 KNComfy 窗口是否已启动此整合包。", ex);
+            throw new IOException("无法锁定实例目录，请检查其他 KNComfy 窗口是否已启动此实例。", ex);
         }
         if (expected != null && new CoreManager(bundle, profile).Read().Active != expected.Active)
             throw new IOException("其他窗口已更改核心版本。请重新扫描并核对启动设置。");

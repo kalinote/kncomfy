@@ -51,7 +51,7 @@ public partial class MainWindow
         SwitchButton.IsEnabled = CanManage && selected != null && selected.Release != selection.Active && !invalidSelection;
         OriginalButton.IsEnabled = CanManage && (invalidSelection || selection.Active != null);
         RollbackButton.IsEnabled = CanManage && selection.History.Count > 0;
-        RollbackButton.Content = selection.History.Count == 0 ? "回滚" : "回滚至 " + (selection.History[0]?.Tag ?? "原整合包");
+        RollbackButton.Content = selection.History.Count == 0 ? "回滚" : "回滚至 " + (selection.History[0]?.Tag ?? "安装目录中的核心");
         GetTags.IsEnabled = bundle != null && operation == null && fetching == null;
         Upgrade.IsEnabled = CanManage && !invalidSelection && fetching == null;
         PrevPage.IsEnabled = searching == null && storePage is { Page: > 1 };
@@ -62,7 +62,6 @@ public partial class MainWindow
     {
         if (operation != null) return;
         StoreStatus.Text = session != null ? "实例运行期间仅可浏览，请停机后再安装。" :
-            SkipNodes.IsChecked == true ? "启动设置已全局禁用节点。安装后请按需开启。" :
             "仅安装可信插件。下次启动会执行已启用的代码。";
         if (session != null) CoreStatus.Text = "实例运行期间仅可浏览，请停机后再切换。";
         else if (CoreStatus.Text.Contains("实例运行期间")) CoreStatus.Text = "可选择下次启动的版本。";
@@ -96,7 +95,7 @@ public partial class MainWindow
             FilterReleases(this, null);
             if (operation == null && !invalidSelection && session == null)
                 CoreStatus.Text = $"最新正式版   {remote[0].Tag}    ·    输入版本号或提交号筛选";
-            else if (invalidSelection) CoreStatus.Text = "无法使用已选版本，请回滚或恢复原整合包。";
+            else if (invalidSelection) CoreStatus.Text = "无法使用已选版本，请回滚或切回安装目录中的核心。";
             else if (session != null) CatalogHints();
             return true;
         }
@@ -137,7 +136,7 @@ public partial class MainWindow
     {
         var manager = Cores;
         return ExecuteJob((manager.IsInstalled(release) ? "切换至 " : "下载并切换至 ") + release.Tag,
-            $"{CoreManager.Upstream}\n{release.Sha}\n\n保留原核心，独立使用用户目录。优先使用该版本已绑定的 Python，未绑定时沿用整合包环境。依赖不兼容时可回滚。",
+            $"{CoreManager.Upstream}\n{release.Sha}\n\n保留安装目录中的核心。新版本使用版本专属用户目录。优先使用该版本已绑定的 Python，未绑定时沿用安装目录中的 Python。依赖不兼容时可回滚。",
             (_, token) => manager.SwitchAsync(release, token, update), CoreStatus);
     }
 
@@ -146,8 +145,8 @@ public partial class MainWindow
             (_, _) => { Cores.Rollback(); return Task.FromResult("已回滚，下次启动生效。"); }, CoreStatus);
 
     private async void OriginalCore(object sender, RoutedEventArgs e) =>
-        await ExecuteJob("恢复原整合包", $"恢复使用 {bundle?.Core}。保留下载的版本和独立用户数据。",
-            (_, _) => { Cores.UseOriginal(); return Task.FromResult("已恢复原整合包。"); }, CoreStatus);
+        await ExecuteJob("切回安装目录中的核心", $"恢复使用 {bundle?.Core}。保留下载的版本和各版本的用户数据。",
+            (_, _) => { Cores.UseOriginal(); return Task.FromResult("已切回安装目录中的核心。"); }, CoreStatus);
 
     private void DisplayStore()
     {

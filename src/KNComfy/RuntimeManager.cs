@@ -34,7 +34,7 @@ public sealed partial class RuntimeManager(Bundle bundle, string profile, CoreRe
     ManagedRuntime Read(string id)
     {
         if (!Guid.TryParseExact(id, "N", out var guid) || guid.ToString("N") != id)
-            throw new IOException("环境选择无效，请恢复整合包 Python。");
+            throw new IOException("环境选择无效，请切回默认 Python。");
         var root = Path.Combine(Storage, id);
         var marker = Path.Combine(root, "ready.json");
         RejectLink(root);

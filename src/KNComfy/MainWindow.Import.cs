@@ -100,7 +100,6 @@ public partial class MainWindow
             ImportStatus.Text = "请选择完整的来源路径。";
             return;
         }
-        var separate = SeparateUser.IsChecked == true;
         using var cancel = new CancellationTokenSource();
         operation = cancel;
         importing = true;
@@ -114,9 +113,12 @@ public partial class MainWindow
                 if (mode == 1)
                 {
                     var from = Bundle.Scan(root);
-                    folder = BundleMigration.WorkflowFolder(from, profiles.Folder(from), true);
+                    var profile = profiles.Folder(from);
+                    var core = new CoreManager(from, profile).Resolve();
+                    var user = core.Release == null ? Path.Combine(profile, "user") : core.UserDirectory;
+                    folder = Path.Combine(user, "default", "workflows");
                 }
-                var preview = new BundleMigration(target, profiles.Folder(target), separate, root, folder);
+                var preview = new BundleMigration(target, profiles.Folder(target), root, folder);
                 preview.Scan(cancel.Token);
                 return preview;
             }, cancel.Token);
@@ -197,7 +199,7 @@ public partial class MainWindow
         ImportStatus.BringIntoView();
         try
         {
-            if (!InstanceCatalog.Same(plan.Workflows, BundleMigration.WorkflowFolder(bundle, profiles.Folder(bundle), SeparateUser.IsChecked == true)))
+            if (!InstanceCatalog.Same(plan.Workflows, BundleMigration.WorkflowFolder(bundle, profiles.Folder(bundle))))
                 throw new IOException("工作流目标已变化，请重新扫描。");
             IProgress<string> progress = new Progress<string>(line => { if (operation == cancel) ImportStatus.Text = line; });
             var result = await Task.Run(() => plan.Copy(selected, progress.Report, cancel.Token), cancel.Token);

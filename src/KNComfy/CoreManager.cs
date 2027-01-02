@@ -24,7 +24,7 @@ public sealed class CoreManager(Bundle bundle, string profile)
     string Storage => Path.Combine(profile, "cores");
     string StateFile => Path.Combine(profile, "core-selection.json");
     string Location(CoreRelease release) => Path.Combine(Storage, release.Sha);
-    public string Original => $"原整合包  ·  {bundle.Version}";
+    public string Original => $"当前安装目录  ·  {bundle.Version}";
 
     public static List<CoreRelease> ParseTags(string refs)
     {
@@ -61,7 +61,7 @@ public sealed class CoreManager(Bundle bundle, string profile)
                 state.History.Count <= 30 && state.History.All(r => r is not { Valid: false })) return state;
         }
         catch (JsonException) { }
-        throw new IOException("版本选择记录无效，请在版本管理恢复原整合包。");
+        throw new IOException("版本选择记录无效，请在「核心版本」切回安装目录中的核心。");
     }
 
     void Save(CoreSelection selection)
@@ -79,7 +79,7 @@ public sealed class CoreManager(Bundle bundle, string profile)
             !File.Exists(Path.Combine(folder, "main.py")) ||
             !File.Exists(Path.Combine(folder, ".git", "HEAD")) ||
             File.ReadAllText(Path.Combine(folder, ".git", "HEAD")).Trim() != release.Sha)
-            throw new IOException("独立版本缺失或提交不符，请回滚或恢复原整合包。");
+            throw new IOException("独立版本缺失或提交不符，请回滚或切回安装目录中的核心。");
         var cli = Path.Combine(folder, "comfy", "cli_args.py");
         string[] flags = ["--base-directory", "--temp-directory", "--user-directory",
             "--disable-all-custom-nodes", "--disable-auto-launch"];
@@ -91,7 +91,7 @@ public sealed class CoreManager(Bundle bundle, string profile)
     public CoreTarget Resolve()
     {
         var active = Read().Active;
-        if (active == null) return new(bundle.Core, null, Path.Combine(profile, "user"));
+        if (active == null) return new(bundle.Core, null, Path.Combine(bundle.Core, "user"));
         CheckFiles(Location(active), active);
         return new(Location(active), active, Path.Combine(profile, "users", active.Sha));
     }

@@ -19,7 +19,7 @@ internal static class DiagnosticTests
             ("RuntimeError: operator torchvision::nms does not exist", "BINARY", Remedy.Runtime),
             ("ModuleNotFoundError: No module named 'missing'", "IMPORT", Remedy.Dependencies),
             ("ImportError: cannot import name 'x' from 'package'", "IMPORT", Remedy.Dependencies),
-            ("sqlite3.OperationalError: database is locked", "DATABASE", Remedy.Isolate),
+            ("sqlite3.OperationalError: database is locked", "DATABASE", Remedy.Safe),
             ("OSError: [Errno 28] No space left on device", "DISK", Remedy.Storage),
             ("PermissionError: [WinError 5] Access is denied", "ACCESS", Remedy.Instance),
             ("safetensors_rust.SafetensorError: Error while deserializing header", "MODEL", Remedy.Models),
@@ -62,13 +62,12 @@ internal static class DiagnosticTests
         crash.Finish(unchecked((int)0xc0000005), false, true);
         check(crash.Issues.Single().Evidence.Contains("0xC0000005"), "Preserve native crash exit status");
 
-        var original = new Options(8188, 3, false, false, false);
+        var original = new Options(8188, 3, false, AutoOpenBrowser: false);
         var port = Diagnosis.Adjust(original, Remedy.Port, p => p == 8191);
         check(port == original with { Port = 8191 }, "Port repair preserves all other options");
-        check(Diagnosis.Adjust(original, Remedy.Safe, p => p == 8190) == new Options(8190, 4, true),
-            "Safe settings use CPU, skip plugins and isolate user data");
-        check(Diagnosis.Adjust(original, Remedy.SkipNodes) == original with { SkipNodes = true, SeparateUser = true },
-            "Plugin isolation never needs a directory rename");
+        check(Diagnosis.Adjust(original, Remedy.Safe, p => p == 8190) == new Options(8190, 4, true, false) { SafeMode = true },
+            "Safe start picks a free port and CPU without changing the browser preference");
+        check(!new Diagnosis("CHECK", "", "", Remedy.Safe).Temporary, "One-click repair does not stage safe mode");
         check(Diagnosis.Adjust(original, Remedy.LowMemory) == original with { Memory = 1, CpuVae = true },
             "Reduce memory use without changing the interpreter");
         try { Diagnosis.Adjust(original, Remedy.Port, _ => false); throw new Exception("Invalid port selection"); }

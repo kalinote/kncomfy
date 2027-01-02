@@ -87,7 +87,7 @@ internal static class RuntimeTests
         var other = new RuntimeManager(bundle, home);
         check(Launch.Plan(bundle, new(), home).FileName == bundle.Python, "Unbound core defaults to bundled Python");
         other.Select(gpuId);
-        var otherPlan = Launch.Plan(bundle, new(Memory: 1, SkipNodes: false), home);
+        var otherPlan = Launch.Plan(bundle, new(Memory: 1), home);
         check(otherPlan.FileName == other.Active()!.Interpreter && otherPlan.WorkingDirectory == cached &&
             otherPlan.ArgumentList.Contains("--lowvram") && otherPlan.Environment["PATH"]!.StartsWith(Path.GetDirectoryName(otherPlan.FileName)!),
             "Per-core GPU interpreter and executable search path");
@@ -96,11 +96,11 @@ internal static class RuntimeTests
         var node = new NodeInfo("mock", nodeDir, "", "");
         var data = bundle with { Nodes = [node] };
         var dep = Directory.CreateDirectory(Layers.DependencyDir(data, node, other.Active())).FullName;
-        check(Launch.Plan(data, new(SkipNodes: false), home).Environment["PYTHONPATH"] == dep &&
-            !Launch.Plan(data, new(), home).Environment.ContainsKey("PYTHONPATH"),
+        check(Launch.Plan(data, new(), home).Environment["PYTHONPATH"] == dep &&
+            !Launch.Plan(data, new() { SafeMode = true }, home).Environment.ContainsKey("PYTHONPATH"),
             "Only the active runtime's enabled plugin overlay is loaded");
         core.Rollback();
-        var restored = Launch.Plan(data, new(SkipNodes: false), home);
+        var restored = Launch.Plan(data, new(), home);
         check(restored.FileName == plan.FileName && !restored.Environment.ContainsKey("PYTHONPATH"),
             "Rollback restores the previous interpreter without leaking plugin packages");
         File.WriteAllText(Path.Combine(home, "envs", "original", "active.txt"), "../../outside");

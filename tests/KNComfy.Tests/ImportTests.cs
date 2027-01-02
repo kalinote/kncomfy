@@ -54,7 +54,7 @@ internal static class ImportTests
         var library = Path.Combine(source, "ComfyUI", "models");
         share.Add(library);
         var before = Directory.GetFiles(source, "*", SearchOption.AllDirectories).ToDictionary(x => x, File.ReadAllText);
-        var plan = new BundleMigration(b, profile, true, Path.Combine(source, "ComfyUI"));
+        var plan = new BundleMigration(b, profile, Path.Combine(source, "ComfyUI"));
         plan.Scan(default);
         check(plan.Shared && plan.Components.Count == 4 &&
               !plan.Components.Any(n => n.Contains("python") || n.Contains("git") || n.Contains("pip")),
@@ -64,8 +64,8 @@ internal static class ImportTests
             "Only valid workflows preselected, excluding scripts, settings and caches");
         check(plan.Items.Single(i => i.Kind == ImportKind.LegacyWeight).Relative.EndsWith("legacy.bin"),
             "Flag legacy model formats for explicit trust");
-        Reject(() => new BundleMigration(b, profile, true, target));
-        Reject(() => new BundleMigration(b, profile, true, source, b.Core));
+        Reject(() => new BundleMigration(b, profile, target));
+        Reject(() => new BundleMigration(b, profile, source, b.Core));
         check(true, "Reject overlapping migration roots");
         var first = plan.Items.Single(i => i.From == weight);
         Reject(() => plan.Copy([first with { To = conflict }], _ => { }, default));
@@ -79,7 +79,7 @@ internal static class ImportTests
         var result = plan.Copy(plan.Items, _ => { }, default);
         check(result is { Copied: 5, Identical: 1, Conflicts.Count: 1 } && File.ReadAllText(conflict) == "BBBB",
             "Different contents of equal length are never overwritten");
-        check(File.ReadAllText(Path.Combine(profile, "user/default/workflows/分类/测试.json")) == workflow &&
+        check(File.ReadAllText(Path.Combine(b.Core, "user/default/workflows/分类/测试.json")) == workflow &&
             File.ReadAllText(first.To) == "weight" && !Directory.Exists(Path.Combine(target, ".launcher")),
             "Preserve relative paths and launch-specific workflow destination");
         plan.Scan(default);
@@ -89,7 +89,7 @@ internal static class ImportTests
             && before.All(pair => File.ReadAllText(pair.Key) == pair.Value), "Original bundle and sharing configuration unchanged");
         var custom = Path.Combine(area, "workflows");
         Write(custom, "new.json", workflow);
-        var other = new BundleMigration(b, profile, false, source, custom);
+        var other = new BundleMigration(b, profile, source, custom);
         other.Scan(default);
         other.Copy(other.Items.Where(i => i.Selected).ToArray(), _ => { }, default);
         check(File.ReadAllText(Path.Combine(b.Core, "user/default/workflows/new.json")) == workflow,
