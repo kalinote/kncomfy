@@ -149,7 +149,7 @@
                     <TextBlock FontSize="20" FontWeight="Bold" Margin="10,0,0,0" Text="KNComfy"/>
                 </StackPanel>
                 <StackPanel DockPanel.Dock="Bottom" Margin="10,0">
-                    <TextBlock Text="KNComfy   /   1.0 RC1" Style="{StaticResource Hint}"/>
+                    <TextBlock Text="KNComfy   /   1.0 RC2" Style="{StaticResource Hint}"/>
                     <TextBlock Text="本地管理 · Windows" Style="{StaticResource Hint}" Margin="0,5,0,0"/>
                 </StackPanel>
                 <ListBox Name="Nav" BorderThickness="0" Background="Transparent" SelectionChanged="Navigate"

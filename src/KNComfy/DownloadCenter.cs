@@ -44,6 +44,7 @@ public sealed record DownloadTask(string Name, string Url, string Sha, TransferS
         var name = Uri.UnescapeDataString(Path.GetFileName(uri.AbsolutePath));
         var supported = uri.Host switch
         {
+            "github.com" => address == PromptResources.Url && hash.Equals(PromptResources.ArchiveHash, StringComparison.OrdinalIgnoreCase),
             "files.pythonhosted.org" => uri.AbsolutePath.StartsWith("/packages/", StringComparison.Ordinal) &&
                 (name.EndsWith(".whl", StringComparison.Ordinal) || name == "googletrans-py-4.0.0.tar.gz"),
             "download.pytorch.org" or "download-r2.pytorch.org" =>
@@ -54,7 +55,7 @@ public sealed record DownloadTask(string Name, string Url, string Sha, TransferS
         };
         if (!supported || !Regex.IsMatch(name, @"\A[a-zA-Z0-9_][a-zA-Z0-9_.+-]{1,210}\z") ||
             Regex.IsMatch(name, @"\A(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])\.", RegexOptions.IgnoreCase))
-            throw new IOException("仅支持 PyPI、PyTorch 官方 wheel 或已知的 Python 安装包。");
+            throw new IOException("仅支持 PyPI、PyTorch 官方 wheel 或已知的 Python 和插件运行包。");
         return new(name, uri.AbsoluteUri, hash.ToLowerInvariant(), TransferState.Paused, DateTime.Now, Host: uri.Host);
     }
 

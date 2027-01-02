@@ -241,7 +241,8 @@ public sealed class StorageManager(Bundle bundle, string profile)
             {
                 if (!Include(file.FullName)) continue;
                 bool partial = file.Extension == ".part" && Id(Path.GetFileNameWithoutExtension(file.Name));
-                if (!partial && file.Name != "googletrans-py-4.0.0.tar.gz" && !Regex.IsMatch(file.Name,
+                if (!partial && file.Name != Path.GetFileName(PromptResources.Url) &&
+                    file.Name != "googletrans-py-4.0.0.tar.gz" && !Regex.IsMatch(file.Name,
                     @"\A(?:python\.[0-9]+\.[0-9]+\.[0-9]+\.nupkg|[a-zA-Z0-9_]+-[a-zA-Z0-9_.+]+-(?:[a-zA-Z0-9_.]+-){2,3}[a-zA-Z0-9_.]+\.whl)\z"))
                     continue;
                 Inspect(file, partial ? StorageKind.Partial : StorageKind.Download, file.Name, "实例缓存",

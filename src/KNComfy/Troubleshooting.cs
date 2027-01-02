@@ -6,7 +6,7 @@ namespace KNComfy;
 public enum Remedy
 {
     None, Port, LowMemory, Cpu, Isolate, SkipNodes, Safe, Dependencies, Runtime, Core,
-    Models, Storage, Downloads, Logs, Instance, Plugins, Settings
+    Models, Storage, Downloads, Logs, Instance, Plugins, Settings, PromptFiles
 }
 
 public sealed record Diagnosis(string Code, string Title, string Advice, Remedy Action = Remedy.None,
@@ -20,6 +20,7 @@ public sealed record Diagnosis(string Code, string Title, string Advice, Remedy 
         Remedy.Isolate => "隔离用户目录", Remedy.SkipNodes => "临时禁用插件", Remedy.Safe => "安全设置",
         Remedy.Dependencies => "检查并修复依赖", Remedy.Runtime => "查看运行环境", Remedy.Core => "查看核心版本",
         Remedy.Models or Remedy.Instance => "管理实例", Remedy.Storage => "查看存储", Remedy.Downloads => "下载中心",
+        Remedy.PromptFiles => "补齐本地推理组件",
         Remedy.Logs => "查看日志", Remedy.Plugins => "管理插件", Remedy.Settings => "启动设置", _ => "无需处理"
     };
     public bool Temporary => Action is Remedy.Port or Remedy.LowMemory or Remedy.Cpu or Remedy.Isolate or Remedy.SkipNodes or Remedy.Safe;
@@ -85,6 +86,13 @@ public sealed class StartupAnalyzer
                 string.Join("、", failed.Take(12)).Truncate(350));
             return changed;
         }
+        if (Has("缺少 CPU 推理程序") || Has("缺少完整的本地 Qwen 模型"))
+            return Add("PROMPT_FILES", "提示词插件缺少本地推理组件",
+                "停止实例后核对插件专用的推理程序和权重。原文直通且不翻译时可跳过。", Remedy.Plugins);
+        if (Has("An error occurred while retrieving information for the"))
+            return Add("NODE_INFO", "无法读取节点定义", "插件可能已导入，但节点无法注册。请核对插件自带的配置和运行资源。", Remedy.Plugins);
+        if (Has("Could not get GPU utilization") || Has("Monitor of GPU is turning off"))
+            return Add("GPU_MONITOR", "插件无法读取 GPU 利用率", "监控功能受限。可在停止实例后用深度检测单独验证 CUDA 计算。", Remedy.Logs);
         if (Has("WinError 10048") || Has("address already in use") || Has("error while attempting to bind") ||
             Has("only one usage of each socket") || Has("端口") && Has("已占用"))
             return Add("PORT", "本机端口被占用", "换用空闲端口，不会停止其他程序。", Remedy.Port);
@@ -112,13 +120,18 @@ public sealed class StartupAnalyzer
         if (Has("PermissionError:") || Has("WinError 5]") || Has("Access is denied"))
             return Add("ACCESS", "目录访问被拒绝", "检查日志中的文件占用和写入权限，可选择可写的实例目录。", Remedy.Instance);
         if (Has("SafetensorError:") || Has("Error while deserializing header") || Has("invalid load key") ||
-            Has("Value not in list: ckpt_name") || Has("Value not in list: unet_name"))
+            Has("Value not in list:") && new[] { "ckpt_name", "unet_name", "vae_name", "clip_name", "lora_name",
+                "control_net_name", "ipadapter_file", "model_name" }.Any(Has))
             return Add("MODEL", "模型文件或路径需要核对", "检查模型是否完整、目录是否已共享，以及工作流中的文件名。", Remedy.Models);
         if (Has("unrecognized arguments:") || Has("no such option:"))
             return Add("CLI", "核心不支持当前启动参数", "核对 CLI 参数，选择兼容版本或回滚到原核心。", Remedy.Core);
         if (Has("CERTIFICATE_VERIFY_FAILED") || Has("ProxyError:") || Has("Failed to establish a new connection") ||
             Has("Temporary failure in name resolution") || Has("getaddrinfo failed"))
             return Add("NETWORK", "网络连接或证书校验失败", "核对网络与系统时间。启动器代理仅用于管理任务，插件联网需另行配置。", Remedy.Downloads);
+        if (Has("Cannot execute because node") || Has("The custom node may not be installed") || Has("missing_node_type"))
+            return Add("NODE_MISSING", "工作流节点不可用", "检查插件是否安装或被禁用，并在运行日志核对节点类型。", Remedy.Plugins);
+        if (Has("!!! Exception during processing !!!"))
+            return Add("WORKFLOW", "工作流执行失败", "服务仍可能在线。查看报错节点、输入和后续异常，核对本次任务的历史状态。", Remedy.Logs);
         if (Has("FileNotFoundError:") || Has("can't open file"))
             return Add("FILE", "所需文件不存在", "根据日志检查入口文件、插件资源或工作流路径。", Remedy.Logs);
         if (Has("无法锁定实例目录"))

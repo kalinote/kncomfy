@@ -26,6 +26,14 @@ internal static class DiagnosticTests
             ("error: unrecognized arguments: --unexpected", "CLI", Remedy.Core),
             ("SSLError: CERTIFICATE_VERIFY_FAILED", "NETWORK", Remedy.Downloads),
             ("FileNotFoundError: [Errno 2]", "FILE", Remedy.Logs),
+            ("[ERROR] !!! Exception during processing !!! 缺少 CPU 推理程序：path", "PROMPT_FILES", Remedy.Plugins),
+            ("FileNotFoundError: 缺少完整的本地 Qwen 模型", "PROMPT_FILES", Remedy.Plugins),
+            ("An error occurred while retrieving information for the 'Example' node.", "NODE_INFO", Remedy.Plugins),
+            ("Node 'Example' not found. The custom node may not be installed.", "NODE_MISSING", Remedy.Plugins),
+            ("[Crystools ERROR] Could not get GPU utilization. Unknown Error", "GPU_MONITOR", Remedy.Logs),
+            ("Value not in list: ipadapter_file: 'image'", "MODEL", Remedy.Models),
+            ("Value not in list: control_net_name: 'control'", "MODEL", Remedy.Models),
+            ("!!! Exception during processing !!! unexpected shape", "WORKFLOW", Remedy.Logs),
             ("无法锁定实例目录，请检查其他窗口。", "LOCK", Remedy.Instance)
         ];
         foreach (var signal in signals)
@@ -41,6 +49,7 @@ internal static class DiagnosticTests
         parser.Accept("ComfyUI-Manager network_mode: offline");
         parser.Finish(1, true, false);
         check(parser.Issues.Count == 0, "Ignore optional acceleration warnings and intentional stops");
+        PromptFiles(home, check);
         parser.Accept("[WARNING] Cannot import C:\\custom_nodes\\my plugin module for custom nodes: No module named 'x'");
         parser.Accept("\x1b[32m[INFO]\x1b[0m  1.0 seconds (IMPORT FAILED): C:\\custom_nodes\\my plugin");
         check(parser.FailedNodes == 1 && parser.Issues.Single().Evidence == "my plugin",
@@ -101,6 +110,57 @@ internal static class DiagnosticTests
             check(detected.Ready && start.FileName == interpreter && start.ArgumentList.Contains("--cpu") &&
                 start.ArgumentList.Contains("--disable-all-custom-nodes") && start.ArgumentList.Contains("--user-directory") &&
                 !Directory.Exists(Path.Combine(root, ".launcher")), "Independent launch layout " + layouts[i]);
+        }
+    }
+
+    static void PromptFiles(string home, Action<bool, string> check)
+    {
+        var root = Path.Combine(home, "独立实例 RC2");
+        var core = Path.Combine(root, "ComfyUI");
+        var plugin = Directory.CreateDirectory(Path.Combine(core, "custom_nodes", "ComfyUI-Prompt-Clarifier")).FullName;
+        var script = Path.Combine(plugin, "model.py");
+        File.WriteAllText(Path.Combine(core, "main.py"), "");
+        File.WriteAllText(Path.Combine(Directory.CreateDirectory(Path.Combine(root, "python")).FullName, "python.exe"), "");
+        var b = Bundle.Scan(root);
+        check(PromptResources.Locate(b) == null, "Do not assume a plugin contract based on its name");
+        const string declarations = """
+            MODEL_DIRECTORY = 'Qwen-Test'
+            MODEL_NAME = 'Qwen-Test-Q4_K_M.gguf'
+            MODEL_REVISION = 'c09cdbcdb1fefad6d335809d445621b5f5ba0c6e'
+            # runtime/llama.cpp-b10909-cpu/llama-server.exe
+            # models/prompt_clarifier
+            raise Exception("Never execute me")
+            """;
+        File.WriteAllText(script, declarations.Replace("Qwen-Test", "Qwen/../../outside"));
+        check(PromptResources.Locate(b) == null, "Reject paths in plugin model declarations");
+        File.WriteAllText(script, declarations);
+        var files = PromptResources.Locate(b)!;
+        check(files.Inspect().Action == Remedy.PromptFiles && files.NeedModel && files.NeedRuntime,
+            "Recognize missing non-Python resources independently of import status");
+        var profile = Path.Combine(home, "prompt-profile");
+        try
+        {
+            files.InstallAsync(b, profile, script, _ => { }, default).GetAwaiter().GetResult();
+            throw new Exception("Invalid model accepted");
+        }
+        catch (IOException)
+        {
+            check(!File.Exists(files.Model) && !Directory.Exists(files.Runtime) &&
+                !Directory.Exists(Path.Combine(profile, "downloads")), "Reject wrong GGUF before downloading or publishing");
+        }
+        Directory.CreateDirectory(files.Runtime);
+        check(files.Inspect().Action == Remedy.Plugins, "Do not replace incomplete runtime directories");
+        foreach (var name in PromptResources.Required) File.WriteAllText(Path.Combine(files.Runtime, name), "existing");
+        check(files.Inspect().Action == Remedy.PromptFiles && !files.NeedRuntime, "Re-use existing runtime when adding weights");
+        Directory.CreateDirectory(Path.GetDirectoryName(files.Model)!);
+        File.WriteAllText(files.Model, "existing");
+        check(files.Inspect().Action == Remedy.Plugins, "Preserve incomplete or customized model");
+        var task = DownloadTask.FromUrl(PromptResources.Url, PromptResources.ArchiveHash);
+        check(task.Name == Path.GetFileName(PromptResources.Url), "Allow pinned CPU runtime");
+        foreach (var bad in new[] { (task.Url, new string('0', 64)), (task.Url.Replace("b10909", "latest"), task.Sha) })
+        {
+            try { DownloadTask.FromUrl(bad.Item1, bad.Item2); throw new Exception("Unpinned runtime accepted"); }
+            catch (IOException) { check(true, "Reject unpinned CPU runtime URL or digest"); }
         }
     }
 

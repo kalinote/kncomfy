@@ -130,7 +130,7 @@ internal sealed class WheelCache(string directory, Action<string> report,
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
             deadline.CancelAfter(TimeSpan.FromSeconds(60));
             using var request = new HttpRequestMessage(HttpMethod.Get, source);
-            request.Headers.UserAgent.ParseAdd("KNComfy/0.9.0");
+            request.Headers.UserAgent.ParseAdd("KNComfy/" + DiagnosticReport.AppVersion);
             if (start > 0) request.Headers.Range = new(start, null);
             using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, deadline.Token);
             if (response.StatusCode == HttpStatusCode.RequestedRangeNotSatisfiable && start > 0)

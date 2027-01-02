@@ -41,9 +41,18 @@ public partial class MainWindow
             items.Add(new("RUNTIME", "环境绑定无效", "选择有效的环境，或恢复实例自带的 Python。", Remedy.Runtime, runtimeError));
         else if (runtime != null)
             items.Add(new("RUNTIME", "托管环境", "当前核心已绑定独立解释器。", Evidence: runtime.ToString(), Warning: false));
+        try
+        {
+            if (PromptResources.Locate(bundle) is { } prompt) items.Add(prompt.Inspect());
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            items.Add(new("PROMPT_FILES", "插件资源无法检查", "请核对文件权限。", Remedy.Plugins, ex.Message));
+        }
         foreach (var item in startup.Issues)
         {
             if (item.Code == "PORT") continue; // Always test the currently selected port.
+            if (item.Code == "PROMPT_FILES") items.RemoveAll(i => i.Code == item.Code && !i.Warning);
             items.Add(item);
         }
 
@@ -137,7 +146,8 @@ public partial class MainWindow
         UndoChecks.Visibility = undo == null ? Visibility.Collapsed : Visibility.Visible;
         UndoChecks.IsEnabled = idle;
         FindingAction.IsEnabled = row != null && (row.Temporary ? idle && CanAdjust(row.Action) :
-            row.Action == Remedy.Dependencies ? CheckDeep.IsEnabled : operation == null);
+            row.Action == Remedy.Dependencies ? CheckDeep.IsEnabled :
+            row.Action == Remedy.PromptFiles ? CanManage : operation == null);
     }
 
     void RescanDiagnostic(object sender, RoutedEventArgs e)
@@ -266,6 +276,12 @@ public partial class MainWindow
         if (SelectedDiagnosis is not { } row) return;
         if (row.Temporary) { AdjustStartup([row.Action]); return; }
         if (row.Action == Remedy.Dependencies) { await RepairDependencies(); return; }
+        if (row.Action == Remedy.PromptFiles)
+        {
+            try { await RestorePromptResources(); }
+            catch (Exception ex) { Error(ex); }
+            return;
+        }
         var page = row.Action switch
         {
             Remedy.Runtime => Runtimes, Remedy.Core => Versions, Remedy.Models or Remedy.Instance => Instances,
@@ -273,6 +289,32 @@ public partial class MainWindow
             Remedy.Settings => Settings, _ => (UIElement)Logs
         };
         Nav.SelectedIndex = Array.IndexOf(pages, page);
+    }
+
+    async Task RestorePromptResources()
+    {
+        if (!CanManage || bundle is not { } current || PromptResources.Locate(current) is not { } files) return;
+        string? source = null;
+        var summary = new List<string>();
+        if (files.NeedModel)
+        {
+            var dialog = new OpenFileDialog
+            {
+                Title = "选择已有的提示词插件 GGUF 权重",
+                FileName = Path.GetFileName(files.Model), Filter = "GGUF 权重|*.gguf"
+            };
+            if (dialog.ShowDialog(this) != true) return;
+            source = dialog.FileName;
+            summary.Add($"复制本机 GGUF 权重（约 2.52 GiB）到\n{files.Model}");
+        }
+        if (files.NeedRuntime)
+            summary.Add($"从 llama.cpp 官方 GitHub 下载 CPU 运行库（约 18 MiB）\n{PromptResources.Url}\n安装到 {files.Runtime}");
+        if (summary.Count == 0) { Checks(); return; }
+        var profile = profiles.Folder(current);
+        await ExecuteJob("补齐本地推理组件", string.Join("\n\n", summary) +
+            "\n\n校验权重和下载包的 SHA-256，不覆盖原文件。请仅为可信插件安装。",
+            (_, token) => files.InstallAsync(current, profile, source, ShowProgress(DiagnosticStatus), token),
+            DiagnosticStatus);
     }
 
     async void ExportDiagnostic(object sender, RoutedEventArgs e)
