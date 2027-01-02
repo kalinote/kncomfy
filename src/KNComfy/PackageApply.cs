@@ -8,7 +8,9 @@ public sealed partial class RuntimeManager
 {
     async Task PrepareWheels(PackagePlan plan, string exe, string job, Action<string> progress, CancellationToken token)
     {
-        var cache = new WheelCache(job, progress);
+        var downloads = Path.Combine(profile, "downloads");
+        RejectLink(downloads);
+        var cache = new WheelCache(downloads, progress);
         List<string> requirements = [];
         foreach (var change in plan.Changes.Where(x => x.After != null))
         {
@@ -27,7 +29,9 @@ public sealed partial class RuntimeManager
             {
                 var uri = new Uri(source);
                 var name = Uri.UnescapeDataString(Path.GetFileName(uri.AbsolutePath));
-                file = await cache.FetchAsync(uri, name, change.Hash!, token);
+                var verified = await cache.FetchAsync(uri, name, change.Hash!, token);
+                file = Path.Combine(job, name);
+                File.Copy(verified, file);
             }
             using var stream = File.OpenRead(file);
             var hash = Convert.ToHexString(await SHA256.HashDataAsync(stream, token));
@@ -111,7 +115,7 @@ public sealed partial class RuntimeManager
                 if (new DriveInfo(Path.GetPathRoot(root)!).AvailableFreeSpace < plan.CopyBytes)
                     throw new IOException("副本所在磁盘可用空间不足，已停止。");
                 progress("正在复制 Python 和依赖层，保留原环境…");
-                Directory.CreateDirectory(root);
+                RuntimeDisk.Create(root, progress);
                 await CopyPackages(active, next, progress, token);
                 var existing = plan.Changes.Where(x => x.Before != null).Select(x => x.Name).ToArray();
                 if (existing.Length > 0)

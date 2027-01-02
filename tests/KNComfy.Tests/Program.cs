@@ -80,6 +80,7 @@ internal static class Program
             RecoveryTests.Run(bundle, home, Check);
             InstanceTests.Run(home, Check);
             PackageTests.Run(Check);
+            StorageTests.Run(bundle, home, Check);
             Check(Snapshot(root) == before, "Core switching and store browsing preserved the entire original fixture");
             if (args.Length >= 2 && args[0] == "--python") ProcessTest(bundle, home, args[1]);
             PluginTests.Run(bundle, home, Check);
@@ -179,6 +180,27 @@ internal static class Program
         Check(window.Icon != null, "Application window has an embedded icon");
         var body = (FrameworkElement)window.Content;
         var nav = (ListBox)window.FindName("Nav");
+        nav.SelectedIndex = nav.Items.Count - 1;
+        Check(((Grid)window.FindName("Disk")).Visibility == Visibility.Visible &&
+            !((Button)window.FindName("DeleteDisk")).IsEnabled, "Storage starts without a destructive selection");
+        var samples = new List<StorageEntry>
+        {
+            new("envs/original/active", StorageKind.Bound, "Python 3.12.10   ·   PyTorch 2.11.0   ·   CUDA 13.0", "原始核心",
+                DateTime.Today, 5600000000, 4400000000, 63000, 63000, "", "核心正在使用"),
+            new("envs/original/history", StorageKind.History, "Python 3.12.10   ·   PyTorch 2.10.0   ·   CPU", "原始核心",
+                DateTime.Today, 1900000000, 1900000000, 52000, 0, "", ""),
+            new("downloads/torch.whl", StorageKind.Download, "torch-2.11.0+cu130-cp312-cp312-win_amd64.whl", "实例缓存",
+                DateTime.Today, 1800000000, 1800000000, 1, 0, "", "")
+        };
+        typeof(MainWindow).GetMethod("PopulateStorage", System.Reflection.BindingFlags.NonPublic |
+            System.Reflection.BindingFlags.Instance)!.Invoke(window, [samples, ""]);
+        var kind = (ComboBox)window.FindName("DiskKind");
+        kind.SelectedIndex = 3;
+        ((Button)window.FindName("SuggestDisk")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Check(((Button)window.FindName("DeleteDisk")).IsEnabled == window.CanManage && !((Button)window.FindName("CompactDisk")).IsEnabled,
+            "Filtered cache selection permits cleanup only");
+        kind.SelectedIndex = 0;
+        Check(!((Button)window.FindName("DeleteDisk")).IsEnabled, "Changing filters clears previous selections");
         ((ItemsControl)window.FindName("StoreList")).ItemsSource = CatalogTests.Samples();
         ((ListBox)window.FindName("Releases")).ItemsSource = CatalogTests.Versions();
         for (int i = 0; i < nav.Items.Count; i++)

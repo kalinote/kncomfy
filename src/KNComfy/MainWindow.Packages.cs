@@ -210,7 +210,7 @@ public partial class MainWindow
             (plan.Changes.Any(c => c.Source == "googletrans-py") ? "\nGoogle 翻译组件使用固定哈希的源码包，仅提取模块和许可，离线打包。" : "") +
             (plan.Changes.Any(c => c.Name == "argostranslate") ? "\nArgos 使用 PyPI 版，可能与插件指定的 Git 提交不同。" : "");
         PlanPanel.Visibility = Visibility.Visible;
-        return $"预计复制 {plan.CopyBytes / 1073741824d:N2} GiB，另需安装与下载空间。旧环境不会自动清理。";
+        return $"按未压缩大小预留 {plan.CopyBytes / 1073741824d:N2} GiB，另需安装与下载空间。旧副本可在「存储管理」清理。";
     });
 
     void DismissPlan()

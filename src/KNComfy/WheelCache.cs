@@ -26,7 +26,11 @@ internal sealed class WheelCache(string directory, Action<string> report)
         var file = Path.Combine(directory, name);
         if (File.Exists(file) && File.GetAttributes(file).HasFlag(FileAttributes.ReparsePoint))
             throw new IOException("缓存中存在链接，请核对下载目录。");
-        if (File.Exists(file) && await Verified(file, sha, token)) return file;
+        if (File.Exists(file) && await Verified(file, sha, token))
+        {
+            report("复用已校验的缓存  ·  " + name);
+            return file;
+        }
         string temp = Path.Combine(directory, Guid.NewGuid().ToString("N") + ".part");
         try
         {

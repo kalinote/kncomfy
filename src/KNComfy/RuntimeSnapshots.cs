@@ -150,7 +150,7 @@ public sealed partial class RuntimeManager
                     foreach (var item in LocalFiles.Files(path, token))
                     {
                         var name = label + "/" + Path.GetRelativePath(path, item).Replace('\\','/');
-                        var entry = zip.CreateEntry(name, CompressionLevel.NoCompression);
+                        var entry = zip.CreateEntry(name, CompressionLevel.Fastest);
                         using var input = File.OpenRead(item);
                         using var output = entry.Open();
                         LocalFiles.Transfer(input, output, buffer, token);
@@ -187,7 +187,7 @@ public sealed partial class RuntimeManager
         input.Position = 0;
         var id = Guid.NewGuid().ToString("N");
         var root = Path.Combine(Storage, id);
-        Directory.CreateDirectory(root);
+        RuntimeDisk.Create(root, progress);
         var candidate = new ManagedRuntime(id, root, snapshot.Spec with { Copied = true }, DateTime.Now);
         try
         {

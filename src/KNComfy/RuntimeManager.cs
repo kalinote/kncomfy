@@ -106,7 +106,7 @@ public sealed partial class RuntimeManager(Bundle bundle, string profile, CoreRe
             var root = Path.Combine(Storage, id);
             Directory.CreateDirectory(Storage);
             if (Path.Exists(root)) throw new IOException("环境目录已存在。");
-            Directory.CreateDirectory(root);
+            RuntimeDisk.Create(root, progress);
             try
             {
                 await new RuntimeInstaller(profile, progress).Install(root, target.Directory, spec, token);

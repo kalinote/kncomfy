@@ -144,12 +144,12 @@
         <Grid.ColumnDefinitions><ColumnDefinition Width="186"/><ColumnDefinition/></Grid.ColumnDefinitions>
         <Border Background="#151B20" BorderBrush="#273037" BorderThickness="0,0,1,0" Padding="14,26,14,18">
             <DockPanel>
-                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="8,0,0,35">
+                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="8,0,0,20">
                     <Image Name="BrandImage" Width="36" Height="36" RenderOptions.BitmapScalingMode="HighQuality"/>
                     <TextBlock FontSize="20" FontWeight="Bold" Margin="10,0,0,0" Text="KNComfy"/>
                 </StackPanel>
                 <StackPanel DockPanel.Dock="Bottom" Margin="10,0">
-                    <TextBlock Text="KNComfy   /   v0.7.0" Style="{StaticResource Hint}"/>
+                    <TextBlock Text="KNComfy   /   v0.8.0" Style="{StaticResource Hint}"/>
                     <TextBlock Text="本地管理 · Windows" Style="{StaticResource Hint}" Margin="0,5,0,0"/>
                 </StackPanel>
                 <ListBox Name="Nav" BorderThickness="0" Background="Transparent" SelectionChanged="Navigate"
@@ -164,6 +164,7 @@
                     <ListBoxItem><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Icon}" Text="&#xE756;"/><TextBlock Text="运行日志"/></StackPanel></ListBoxItem>
                     <ListBoxItem><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Icon}" Text="&#xE8A9;"/><TextBlock Text="实例管理"/></StackPanel></ListBoxItem>
                     <ListBoxItem><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Icon}" Text="&#xE7B8;"/><TextBlock Text="Python 包"/></StackPanel></ListBoxItem>
+                    <ListBoxItem><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Icon}" Text="&#xEDA2;"/><TextBlock Text="存储管理"/></StackPanel></ListBoxItem>
                 </ListBox>
             </DockPanel>
         </Border>
@@ -737,6 +738,103 @@
                             </ScrollViewer>
                         </DockPanel>
                     </Border>
+                </Grid>
+                <Grid Name="Disk" Visibility="Collapsed">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition/>
+                        <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+                    <UniformGrid Columns="3">
+                        <Border Style="{StaticResource Card}" Padding="15,12" Margin="0,0,6,0">
+                            <StackPanel>
+                                <TextBlock Text="Python 与环境" Style="{StaticResource Hint}"/>
+                                <TextBlock Name="EnvSize" FontSize="23" FontWeight="SemiBold" Margin="0,3"/>
+                                <TextBlock Name="EnvHint" Style="{StaticResource Hint}"/>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource Card}" Padding="15,12" Margin="6,0">
+                            <StackPanel>
+                                <TextBlock Text="环境快照" Style="{StaticResource Hint}"/>
+                                <TextBlock Name="ArchiveSize" FontSize="23" FontWeight="SemiBold" Margin="0,3"/>
+                                <TextBlock Name="ArchiveHint" Style="{StaticResource Hint}"/>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource Card}" Padding="15,12" Margin="6,0,0,0">
+                            <StackPanel>
+                                <TextBlock Text="下载缓存" Style="{StaticResource Hint}"/>
+                                <TextBlock Name="CacheSize" FontSize="23" FontWeight="SemiBold" Margin="0,3"/>
+                                <TextBlock Name="CacheHint" Style="{StaticResource Hint}"/>
+                            </StackPanel>
+                        </Border>
+                    </UniformGrid>
+                    <DockPanel Grid.Row="1" Margin="0,14">
+                        <Button DockPanel.Dock="Right" Name="ScanDisk" Click="RescanStorage" Content="刷新占用" Padding="12,6"/>
+                        <Button DockPanel.Dock="Right" Name="StopDisk" Click="CancelOperation" Content="取消操作" Margin="0,0,8,0"/>
+                        <Button DockPanel.Dock="Right" Name="SuggestDisk" Click="SelectStorage" Content="选择旧副本" Padding="12,6" Margin="8,0"/>
+                        <ComboBox DockPanel.Dock="Left" Name="DiskKind" Width="142" SelectionChanged="FilterStorage" Margin="0,0,10,0">
+                            <ComboBoxItem Content="全部项目"/><ComboBoxItem Content="历史环境"/><ComboBoxItem Content="孤立环境"/>
+                            <ComboBoxItem Content="下载缓存"/><ComboBoxItem Content="受保护"/>
+                        </ComboBox>
+                        <Grid>
+                            <TextBox Name="DiskSearch" TextChanged="FilterStorage" ToolTip="按文件名、版本、核心或路径筛选"/>
+                            <TextBlock Margin="12,0,4,0" VerticalAlignment="Center" IsHitTestVisible="False" Text="搜索名称、版本或核心" Foreground="{StaticResource Muted}" TextTrimming="CharacterEllipsis">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding Text, ElementName=DiskSearch}" Value="">
+                                                <Setter Property="Visibility" Value="Visible"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                        </Grid>
+                    </DockPanel>
+                    <Border Grid.Row="2" Style="{StaticResource Card}" Padding="5">
+                        <Grid>
+                            <ListBox Name="DiskList" Background="Transparent" BorderThickness="0"
+                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled" SelectionChanged="StorageDetail">
+                                <ListBox.Template>
+                                    <ControlTemplate TargetType="ListBox">
+                                        <ScrollViewer CanContentScroll="True" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                                            <ItemsPresenter/>
+                                        </ScrollViewer>
+                                    </ControlTemplate>
+                                </ListBox.Template>
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid ToolTip="{Binding Entry.Path}">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="30"/><ColumnDefinition Width="94"/>
+                                                <ColumnDefinition Width="*"/><ColumnDefinition Width="96"/>
+                                            </Grid.ColumnDefinitions>
+                                            <CheckBox IsEnabled="{Binding Entry.CanDelete}" IsChecked="{Binding Chosen, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                      Margin="0" VerticalAlignment="Center" Click="StorageChecked"/>
+                                            <TextBlock Grid.Column="1" Text="{Binding Entry.Category}" Foreground="{Binding Color}"/>
+                                            <StackPanel Grid.Column="2">
+                                                <TextBlock Text="{Binding Entry.Label}" Foreground="#EDF4F7" TextTrimming="CharacterEllipsis"/>
+                                                <TextBlock Text="{Binding Entry.Detail}" FontSize="12" Margin="0,4,0,0" Foreground="{StaticResource Muted}" TextTrimming="CharacterEllipsis"/>
+                                            </StackPanel>
+                                            <TextBlock Text="{Binding Entry.Size}" Grid.Column="3" HorizontalAlignment="Right" FontWeight="SemiBold"/>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                            <TextBlock Name="EmptyDisk" Style="{StaticResource Hint}" HorizontalAlignment="Center" IsHitTestVisible="False"/>
+                        </Grid>
+                    </Border>
+                    <StackPanel Grid.Row="3" Margin="0,10">
+                        <TextBlock Name="DiskLocation" Style="{StaticResource Hint}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
+                        <TextBlock Name="DiskStatus" Style="{StaticResource Hint}" Foreground="{StaticResource Accent}" Margin="0,5,0,0"/>
+                    </StackPanel>
+                    <DockPanel Grid.Row="4">
+                        <Button Name="DeleteDisk" DockPanel.Dock="Right" Click="CleanStorage" Content="清理所选" Background="#663C39" Foreground="#FFDBD4"/>
+                        <Button Name="CompactDisk" DockPanel.Dock="Right" Click="CompactStorage" Content="压缩副本" Margin="0,0,10,0"
+                                ToolTip="只选择历史或孤立环境，使用 NTFS 压缩文件并保留副本"/>
+                        <Button Name="ClearDisk" DockPanel.Dock="Right" Click="ClearStorage" Content="取消选择" Margin="0,0,10,0"/>
+                        <TextBlock Name="DiskSelection" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                    </DockPanel>
                 </Grid>
                 <DockPanel Name="Logs" Visibility="Collapsed">
                     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,14">
