@@ -11,6 +11,7 @@
 !/src/
 !/src/KNComfy/
 !/src/KNComfy/*.cs
+!/src/KNComfy/PackageTools.py
 !/src/KNComfy/*.xaml
 !/src/KNComfy/KNComfy.csproj
 !/src/KNComfy/KNComfy.ico

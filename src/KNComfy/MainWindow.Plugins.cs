@@ -30,6 +30,7 @@ public partial class MainWindow
         RuntimeState();
         OptionsPanel.IsEnabled = Pick.IsEnabled = Rescan.IsEnabled = idle;
         InstanceState();
+        PackageState();
         if (operation != null) Power.IsEnabled = false;
         if (bundle != null)
         {

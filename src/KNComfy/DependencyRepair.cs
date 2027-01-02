@@ -35,7 +35,8 @@ public sealed partial class RuntimeManager
             "pip", "setuptools", "wheel", "numpy", "torch", "torchaudio", "torchvision", "xformers",
             "triton", "triton-windows", "albucore", "albumentations", "albumentationsx", "peft", "diffusers"
         };
-        return report.Issues.Where(x => x.Package != null && !x.OpenCv && !protectedNames.Contains(x.Package))
+        return report.Issues.Where(x => x.Package != null && !x.OpenCv && !protectedNames.Contains(x.Package)
+                && !PackagePolicy.Protected(x.Package))
             .Select(x => x.Requirement.Split(';')[0].Trim())
             .Where(x => x.Length < 240 && Regex.IsMatch(x,
                 @"\A[a-zA-Z0-9][a-zA-Z0-9_.-]*(?:\[[a-zA-Z0-9_.,-]+\])?(?:(?:==|!=|<=|>=|~=|<|>)[a-zA-Z0-9.*+_-]+,?)*\z",
@@ -79,6 +80,11 @@ public sealed partial class RuntimeManager
                 !plan.Before.Issues.SequenceEqual(approved.Before.Issues))
                 throw new IOException("环境或修复方案已变化，请重新检查。");
             RejectLink(Path.Combine(profile, "downloads"));
+            var pins = Pins(Active());
+            if (plan.Compatibility && pins.Keys.Any(k => k is "peft" or "diffusers") ||
+                plan.Albumentations && pins.Keys.Any(k => k is "albumentations" or "albumentationsx" or "albucore") ||
+                plan.OpenCv && pins.Keys.Any(PackagePolicy.OpenCv))
+                throw new IOException("修复方案涉及锁定的包，请先核对版本锁。");
             var backup = await SaveSnapshot(progress, token);
             DependencyReport? after = null;
             string verification = "";

@@ -79,10 +79,12 @@ internal static class Program
             RuntimeTests.Run(bundle, home, Check);
             RecoveryTests.Run(bundle, home, Check);
             InstanceTests.Run(home, Check);
+            PackageTests.Run(Check);
             Check(Snapshot(root) == before, "Core switching and store browsing preserved the entire original fixture");
             if (args.Length >= 2 && args[0] == "--python") ProcessTest(bundle, home, args[1]);
             PluginTests.Run(bundle, home, Check);
             if (args.Length >= 2 && args[0] == "--python") RuntimeTests.CheckMetadata(bundle, home, args[1], Check);
+            if (args.Length >= 2 && args[0] == "--python") PackageTests.Inspect(home, args[1], Check);
             if (args.Contains("--render")) Render();
         }
         finally

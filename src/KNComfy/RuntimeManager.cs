@@ -7,7 +7,7 @@ public sealed record ManagedRuntime(string Id, string Root, RuntimeSpec Spec, Da
 {
     public string Interpreter => Path.Combine(Root, "tools", "python.exe");
     public string Libraries => Path.Combine(Root, "libraries");
-    public override string ToString() => $"{Spec}   ·   {Created:yyyy-MM-dd HH:mm}";
+    public override string ToString() => $"{Spec}   ·   {Created:yyyy-MM-dd HH:mm:ss}";
 }
 
 public sealed partial class RuntimeManager(Bundle bundle, string profile, CoreRelease? core)

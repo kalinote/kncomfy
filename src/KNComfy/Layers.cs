@@ -138,14 +138,16 @@ public static class Layers
         File.WriteAllLines(req, declarations);
         await Pip("--index-url", "https://pypi.org/simple", "--dry-run", "--report", report, "-r", req);
         using var plan = JsonDocument.Parse(File.ReadAllText(report));
+        var manager = new RuntimeManager(b, profile);
+        var pins = manager.Pins(candidate ?? manager.Active());
         List<string> lines = [];
         foreach (var item in plan.RootElement.GetProperty("install").EnumerateArray())
         {
-            var name = item.GetProperty("metadata").GetProperty("name").GetString()!;
+            var name = PackagePolicy.Normalize(item.GetProperty("metadata").GetProperty("name").GetString()!);
             if (candidate != null && name.StartsWith("opencv", StringComparison.OrdinalIgnoreCase))
                 throw new IOException("修复方案会引入新的 OpenCV 提供方，已停止。");
-            if (Regex.IsMatch(name, "^(torch|torchaudio|torchvision|xformers|triton[-_]windows|triton|numpy|pip)$", RegexOptions.IgnoreCase))
-                throw new IOException($"涉及关键组件 {name}，已停止。请用独立环境处理。");
+            if (PackagePolicy.Protected(name) || pins.ContainsKey(name))
+                throw new IOException($"涉及锁定组件 {name}，已停止。请核对版本。");
             var data = item.GetProperty("download_info");
             var uri = new Uri(data.GetProperty("url").GetString()!);
             var hash = data.GetProperty("archive_info").GetProperty("hashes").GetProperty("sha256").GetString()!;

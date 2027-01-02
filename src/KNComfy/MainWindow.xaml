@@ -75,7 +75,7 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ListBoxItem">
-                        <Border x:Name="Row" Padding="14,12" CornerRadius="8" Background="Transparent">
+                        <Border x:Name="Row" Padding="14,9" CornerRadius="8" Background="Transparent">
                             <ContentPresenter/>
                         </Border>
                         <ControlTemplate.Triggers>
@@ -149,7 +149,7 @@
                     <TextBlock FontSize="20" FontWeight="Bold" Margin="10,0,0,0" Text="KNComfy"/>
                 </StackPanel>
                 <StackPanel DockPanel.Dock="Bottom" Margin="10,0">
-                    <TextBlock Text="KNComfy   /   v0.6.0" Style="{StaticResource Hint}"/>
+                    <TextBlock Text="KNComfy   /   v0.7.0" Style="{StaticResource Hint}"/>
                     <TextBlock Text="本地管理 · Windows" Style="{StaticResource Hint}" Margin="0,5,0,0"/>
                 </StackPanel>
                 <ListBox Name="Nav" BorderThickness="0" Background="Transparent" SelectionChanged="Navigate"
@@ -163,6 +163,7 @@
                     <ListBoxItem><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Icon}" Text="&#xE90F;"/><TextBlock Text="环境诊断"/></StackPanel></ListBoxItem>
                     <ListBoxItem><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Icon}" Text="&#xE756;"/><TextBlock Text="运行日志"/></StackPanel></ListBoxItem>
                     <ListBoxItem><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Icon}" Text="&#xE8A9;"/><TextBlock Text="实例管理"/></StackPanel></ListBoxItem>
+                    <ListBoxItem><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Icon}" Text="&#xE7B8;"/><TextBlock Text="Python 包"/></StackPanel></ListBoxItem>
                 </ListBox>
             </DockPanel>
         </Border>
@@ -651,6 +652,92 @@
                         </Border>
                     </StackPanel>
                 </ScrollViewer>
+                <Grid Name="Packages" Visibility="Collapsed">
+                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                    <Border Style="{StaticResource Card}" Padding="16,13">
+                        <StackPanel>
+                            <DockPanel>
+                                <Button DockPanel.Dock="Right" Name="ScanPackages" Content="刷新" Click="ScanPackageList"/>
+                                <Button DockPanel.Dock="Right" Name="PluginDeps" Content="补齐插件依赖" Click="ResolvePlugins" Margin="8,0"/>
+                                <Button DockPanel.Dock="Right" Name="PickWheel" Content="本地 wheel" Click="InstallWheel"/>
+                                <StackPanel Margin="0,0,10,0">
+                                    <TextBlock Name="PackageCount" Style="{StaticResource Title}"/>
+                                    <TextBlock Name="PackagePath" Foreground="{StaticResource Muted}" TextTrimming="CharacterEllipsis"
+                                               ToolTip="{Binding Text,RelativeSource={RelativeSource Self}}" FontSize="12" Margin="0,4,0,0"/>
+                                </StackPanel>
+                            </DockPanel>
+                            <DockPanel Margin="0,13,0,0" Name="PackageInstallBar">
+                                <Button DockPanel.Dock="Right" Name="InstallPackage" Content="预览安装" Style="{StaticResource Primary}" Click="InstallFromIndex" MinWidth="92" Margin="8,0,0,0"/>
+                                <ComboBox Name="PackageVersions" DockPanel.Dock="Right" Width="135" AutomationProperties.Name="目标版本"/>
+                                <Button DockPanel.Dock="Right" Name="IndexLookup" Content="查询版本" Margin="8,0" Click="GetPackageVersions"/>
+                                <TextBlock DockPanel.Dock="Left" Text="PyPI" FontWeight="SemiBold" Margin="0,0,10,0"/>
+                                <TextBox Name="IndexName" TextChanged="IndexEdited" ToolTip="输入准确的 PyPI 包名，如 boltons，按回车查询版本" KeyDown="IndexKey" AutomationProperties.Name="在线包名"/>
+                            </DockPanel>
+                        </StackPanel>
+                    </Border>
+                    <Grid Grid.Row="1" Margin="0,12">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="46*"/><ColumnDefinition Width="54*"/></Grid.ColumnDefinitions>
+                        <Border Style="{StaticResource Card}" Padding="12" Margin="0,0,6,0">
+                            <DockPanel>
+                                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+                                    <CheckBox Name="LocksOnly" Content="仅锁定" Margin="10,0,0,0" FontSize="13" DockPanel.Dock="Right" Click="FilterPackages"/>
+                                    <TextBox Name="PackageSearch" TextChanged="FilterPackages" AutomationProperties.Name="筛选已安装包" ToolTip="搜索本地包名、版本"/>
+                                </DockPanel>
+                                <TextBlock Name="PackageMatches" DockPanel.Dock="Top" Style="{StaticResource Hint}" Margin="4,0,0,6"/>
+                                <ListBox Name="PackageList" SelectionChanged="PickPackage" Background="Transparent" BorderThickness="0"
+                                         ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.VirtualizationMode="Recycling">
+                                    <ListBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <StackPanel>
+                                                <TextBlock Text="{Binding Item.Name}" ToolTip="{Binding Item.Name}" TextTrimming="CharacterEllipsis" FontWeight="SemiBold"/>
+                                                <StackPanel Orientation="Horizontal" Margin="0,3,0,0">
+                                                    <TextBlock Text="{Binding Item.Version}" Foreground="#B4C2CF" FontSize="13"/>
+                                                    <TextBlock Text="{Binding Label}" Foreground="#76E2C1" Margin="10,0,0,0" FontSize="12"/>
+                                                </StackPanel>
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </ListBox.ItemTemplate>
+                                </ListBox>
+                            </DockPanel>
+                        </Border>
+                        <Border Grid.Column="1" Style="{StaticResource Card}" Padding="16,14" Margin="6,0,0,0">
+                            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                <StackPanel Margin="0,0,3,0">
+                                    <TextBlock Name="PackageTitle" TextWrapping="Wrap" Style="{StaticResource Title}"/>
+                                    <TextBlock Name="PackageLocation" Style="{StaticResource Hint}" Margin="0,6,0,10"/>
+                                    <WrapPanel>
+                                        <Button Name="UpgradePackage" Content="升级" Click="UpgradeSelected" Padding="12,6" Margin="0,0,7,6"/>
+                                        <Button Name="PinPackage" Content="锁定" Click="TogglePin" Padding="12,6" Margin="0,0,7,6"/>
+                                        <Button Name="RemovePackage" Content="卸载" Click="UninstallPackage" Padding="12,6" Foreground="#FFBCAC" Margin="0,0,0,6"/>
+                                    </WrapPanel>
+                                    <TextBlock Name="PackageTip" Style="{StaticResource Hint}" Margin="0,4,0,12"/>
+                                    <TextBlock Text="被谁使用" Foreground="{StaticResource Accent}" FontWeight="SemiBold"/>
+                                    <TextBlock Name="ReverseDeps" TextWrapping="Wrap" LineHeight="22" Margin="0,5,0,12"/>
+                                    <TextBlock Text="直接依赖" Foreground="{StaticResource Accent}" FontWeight="SemiBold"/>
+                                    <TextBlock Name="ForwardDeps" TextWrapping="Wrap" LineHeight="22" Margin="0,5,0,4"/>
+                                </StackPanel>
+                            </ScrollViewer>
+                        </Border>
+                    </Grid>
+                    <DockPanel Grid.Row="2">
+                        <Button DockPanel.Dock="Right" Name="CancelPackages" Click="CancelOperation" Content="取消操作" Margin="10,0,0,0"/>
+                        <ScrollViewer MaxHeight="84" VerticalScrollBarVisibility="Auto">
+                            <TextBlock Name="PackageStatus" TextWrapping="Wrap" Foreground="{StaticResource Accent}" LineHeight="21"/>
+                        </ScrollViewer>
+                    </DockPanel>
+                    <Border Name="PlanPanel" Visibility="Collapsed" Style="{StaticResource Card}" Grid.Row="1" Margin="0,12" BorderBrush="#397969">
+                        <DockPanel>
+                            <TextBlock DockPanel.Dock="Top" Name="ChangeTitle" Style="{StaticResource Title}" Margin="0,0,0,12"/>
+                            <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
+                                <Button Name="DiscardPackages" Content="放弃计划" Click="CancelPlan" Margin="0,0,10,0"/>
+                                <Button Name="ConfirmPackages" Content="创建并启用副本" Click="ApplyPackagePlan" Style="{StaticResource Primary}"/>
+                            </StackPanel>
+                            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                <TextBlock Name="PlanDetails" LineHeight="24" TextWrapping="Wrap" VerticalAlignment="Top"/>
+                            </ScrollViewer>
+                        </DockPanel>
+                    </Border>
+                </Grid>
                 <DockPanel Name="Logs" Visibility="Collapsed">
                     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,14">
                         <Button DockPanel.Dock="Right" Content="清空" Click="Clear"/>

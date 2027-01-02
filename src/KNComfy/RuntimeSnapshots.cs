@@ -138,6 +138,12 @@ public sealed partial class RuntimeManager
             byte[] buffer = new byte[256 * 1024];
             using (var zip = ZipFile.Open(file, ZipArchiveMode.Create))
             {
+                var pins = Pins(active);
+                if (pins.Count != 0)
+                {
+                    using var locks = zip.CreateEntry("package-locks.json").Open();
+                    JsonSerializer.Serialize(locks, pins);
+                }
                 foreach (var (label, path) in sources)
                 {
                     if (!Directory.Exists(path)) continue;
@@ -192,6 +198,13 @@ public sealed partial class RuntimeManager
             foreach (var item in zip.Entries)
             {
                 token.ThrowIfCancellationRequested();
+                if (item.FullName == "package-locks.json")
+                {
+                    if (item.Length > 1024 * 1024) throw new IOException("版本锁记录过大。");
+                    item.ExtractToFile(PinFile(candidate));
+                    Pins(candidate);
+                    continue;
+                }
                 var parts = item.FullName.Split('/');
                 if (parts.Length < 2 || parts[0] is not ("tools" or "libraries" or "compat") ||
                     parts.Any(x => x is "" or "." or ".." || x.EndsWith('.') || x.EndsWith(' ') ||

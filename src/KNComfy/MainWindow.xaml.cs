@@ -19,7 +19,7 @@ public partial class MainWindow : Window
     private Session? session;
     private Options? active;
     private bool loading, probing, stopping;
-    private readonly string[] headings = ["工作台", "启动设置", "核心版本", "运行环境", "自定义节点", "插件商店", "环境诊断", "运行日志", "实例管理"];
+    private readonly string[] headings = ["工作台", "启动设置", "核心版本", "运行环境", "自定义节点", "插件商店", "环境诊断", "运行日志", "实例管理", "Python 包管理"];
     private UIElement[] pages = [];
 
     public MainWindow() : this(null) { }
@@ -29,7 +29,7 @@ public partial class MainWindow : Window
         InitializeComponent();
         BrandImage.Source = Icon is System.Windows.Media.Imaging.BitmapFrame { Decoder: { } decoder }
             ? decoder.Frames.MaxBy(frame => frame.PixelWidth) : Icon;
-        pages = [Home, Settings, Versions, Runtimes, Nodes, Store, Diagnostics, Logs, Instances];
+        pages = [Home, Settings, Versions, Runtimes, Nodes, Store, Diagnostics, Logs, Instances, Packages];
         SetupRuntimeChoices();
         SetupInstaller();
         Nav.SelectedIndex = 0;
@@ -50,6 +50,7 @@ public partial class MainWindow : Window
         for (var i = 0; i < pages.Length; i++) pages[i].Visibility = i == Nav.SelectedIndex ? Visibility.Visible : Visibility.Collapsed;
         var page = pages[Nav.SelectedIndex];
         if (page == Instances) RefreshInstances();
+        if (IsLoaded && page == Packages && inventory == null && CanManage) _ = RefreshPackages();
         if (page == Diagnostics) Checks();
         if (page == Logs) Log.ScrollToEnd();
         if (IsLoaded && page == Versions && remote.Count == 0) _ = FetchReleases();
@@ -85,6 +86,7 @@ public partial class MainWindow : Window
             TorchVersion.Text = result.Torch;
             LoadCatalogs(result);
             LoadRuntime(result);
+            ResetPackages();
             RootText.Text = result.Root;
             NodeCount.Text = result.Nodes.Count.ToString();
             if (!preserveSettings) Search.Clear();
