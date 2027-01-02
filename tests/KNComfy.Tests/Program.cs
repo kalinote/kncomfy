@@ -82,6 +82,8 @@ internal static class Program
             PackageTests.Run(Check);
             StorageTests.Run(bundle, home, Check);
             DownloadTests.Run(home, Check).GetAwaiter().GetResult();
+            DiagnosticTests.Run(bundle, home, Check);
+            if (args.Length >= 2 && args[0] == "--python") DiagnosticTests.FailureAsync(home, args[1], Check).GetAwaiter().GetResult();
             Check(Snapshot(root) == before, "Core switching and store browsing preserved the entire original fixture");
             if (args.Length >= 2 && args[0] == "--python") ProcessTest(bundle, home, args[1]);
             PluginTests.Run(bundle, home, Check);
@@ -181,6 +183,19 @@ internal static class Program
         Check(window.Icon != null, "Application window has an embedded icon");
         var body = (FrameworkElement)window.Content;
         var nav = (ListBox)window.FindName("Nav");
+        nav.SelectedIndex = 6;
+        var edit = (TextBox)window.FindName("Port");
+        var oldPort = edit.Text;
+        edit.Text = "0";
+        var fix = (Button)window.FindName("FixChecks");
+        Check(fix.IsEnabled, "Troubleshooting offers one-click repair for invalid port");
+        fix.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Check(int.TryParse(edit.Text, out var newPort) && newPort > 0 && Launch.Available(newPort),
+            "One-click repair stages a usable port");
+        var undo = (Button)window.FindName("UndoChecks");
+        undo.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Check(edit.Text == "0", "Undo restores exact draft without persisting it");
+        edit.Text = oldPort;
         nav.SelectedIndex = 10;
         Check(((Grid)window.FindName("Disk")).Visibility == Visibility.Visible &&
             !((Button)window.FindName("DeleteDisk")).IsEnabled, "Storage starts without a destructive selection");

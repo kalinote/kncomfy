@@ -59,12 +59,19 @@ public partial class MainWindow
     private async void ApplyRepair(object sender, RoutedEventArgs e)
     {
         if (repairPlan is not { Available: true } plan) return;
+        await RepairCopy(plan, RuntimeStatus);
+    }
+
+    private async Task RepairCopy(RepairPlan plan, TextBlock status)
+    {
         var manager = Environments;
-        var show = ShowProgress(RuntimeStatus);
+        var show = ShowProgress(status);
+        string? repaired = null;
         await ExecuteJob("修复独立副本", $"{plan.Description}\n\n创建完整快照后仅修复新副本。请预留至少两倍环境大小的空间。将联网获取 PyPI wheel，并运行副本中的 Python 验证。当前环境保持不变。",
             async (_, token) =>
             {
                 var result = await manager.RepairAsync(plan, show, token);
+                repaired = result.Runtime.Id;
                 Write(result.After.Summary);
                 if (result.Verification.Length > 0) Write(result.Verification);
                 Write("修复副本  ·  " + result.Runtime.Interpreter);
@@ -72,7 +79,14 @@ public partial class MainWindow
                     Write($"副本复检  ·  {issue.Source}  ·  {issue.Requirement}  ·  {issue.Problem}");
                 var cv = result.After.Issues.Count(i => i.OpenCv);
                 return $"副本复检  ·  {result.Before.Issues.Count} → {result.After.Issues.Count} 项，含 {cv} 项 OpenCV 声明。详情见运行日志。点击「启用所选环境」使用副本。";
-            }, RuntimeStatus, 120);
+            }, status, 120);
+        if (repaired != null && status == DiagnosticStatus && Diagnostics.IsVisible)
+        {
+            Nav.SelectedIndex = Array.IndexOf(pages, Runtimes);
+            RuntimeStatus.Text = status.Text;
+            RuntimeChoices.SelectedItem = RuntimeChoices.Items.OfType<ManagedRuntime>().FirstOrDefault(r => r.Id == repaired);
+            RuntimePicker.BringIntoView();
+        }
     }
 
     private async void PickMigration(object sender, RoutedEventArgs e)

@@ -19,7 +19,7 @@ public partial class MainWindow : Window
     private Session? session;
     private Options? active;
     private bool loading, probing, stopping;
-    private readonly string[] headings = ["工作台", "启动设置", "核心版本", "运行环境", "自定义节点", "插件商店", "环境诊断", "运行日志", "实例管理", "Python 包管理", "存储管理", "下载中心"];
+    private readonly string[] headings = ["工作台", "启动设置", "核心版本", "运行环境", "自定义节点", "插件商店", "疑难解答", "运行日志", "实例管理", "Python 包管理", "存储管理", "下载中心"];
     private UIElement[] pages = [];
 
     public MainWindow() : this(null) { }
@@ -27,6 +27,12 @@ public partial class MainWindow : Window
     private MainWindow(string? root)
     {
         InitializeComponent();
+        PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key != System.Windows.Input.Key.F1) return;
+            DiagnosticsClick(this, new RoutedEventArgs());
+            e.Handled = true;
+        };
         BrandImage.Source = Icon is System.Windows.Media.Imaging.BitmapFrame { Decoder: { } decoder }
             ? decoder.Frames.MaxBy(frame => frame.PixelWidth) : Icon;
         pages = [Home, Settings, Versions, Runtimes, Nodes, Store, Diagnostics, Logs, Instances, Packages, Disk, Downloads];
@@ -78,7 +84,7 @@ public partial class MainWindow : Window
         {
             var result = Bundle.Scan(path);
             var saved = preserveSettings ? Current() ?? profiles.Load(result) : profiles.Load(result);
-            if (bundle?.Core != result.Core) importFailures.Clear();
+            ResetDiagnostics(preserveSettings && bundle?.Core == result.Core);
             bundle = result;
             Port.Text = saved.Port.ToString();
             Memory.SelectedIndex = saved.Memory;
@@ -116,7 +122,7 @@ public partial class MainWindow : Window
 
     private void Edited(object sender, RoutedEventArgs e)
     {
-        if (!loading) { UpdatePreview(); ManagementState(); }
+        if (!loading) { compatibility = null; undo = null; UpdatePreview(); Checks(); ManagementState(); }
     }
 
     private void UpdatePreview()
@@ -154,37 +160,13 @@ public partial class MainWindow : Window
         try
         {
             profiles.Save(bundle, options);
+            undo = null;
             SettingStatus.Text = "已保存至本机的 KNComfy 配置目录。";
             Checks();
         }
         catch (Exception ex) { Error(ex); }
     }
 
-    private void Checks()
-    {
-        if (bundle == null) return;
-        var items = new List<Finding>(bundle.Findings);
-        if (runtime != null)
-        {
-            items.RemoveAll(f => f.Title is "Python 解释器" or "PyTorch" or "CUDA 优化" or "ONNX Runtime 包重叠" or "插件兼容依赖");
-            items.Insert(0, new(runtime.Spec.ToString(), runtime.Interpreter));
-        }
-        if (runtimeError != null) items.Insert(0, new("运行环境", runtimeError, true));
-        try
-        {
-            var target = Cores.Resolve();
-            if (target.Release != null) items.Insert(0, new("下次启动 · " + target.Release.Tag, target.Directory));
-        }
-        catch (Exception ex) { items.Insert(0, new("核心选择", ex.Message, true)); }
-        foreach (var failure in importFailures) items.Insert(0, new("加载失败 · " + failure, "请在运行日志中检查导入错误或缺少的依赖。", true));
-        var port = Current()?.Port;
-        bool ok = port.HasValue && (session != null || Launch.Available(port.Value));
-        var msg = port == null ? "端口无效" : session != null ? "当前会话使用此端口" : ok ? "可用" : "被占用或不可用，请修改启动设置";
-        items.Add(new("本地服务端口", $"127.0.0.1:{port}  ·  {msg}", !ok));
-        Report.ItemsSource = items;
-        var count = items.Count(x => x.Warning);
-        CheckTitle.Text = count > 0 ? $"环境检查  ·  {count} 项需关注" : "环境检查通过";
-    }
 
     private void FilterNodes(object sender, TextChangedEventArgs? e)
     {
@@ -211,7 +193,9 @@ public partial class MainWindow : Window
         try
         {
             Write("准备启动  " + Command.Text);
-            importFailures.Clear();
+            startup = new();
+            lastExit = null;
+            Checks();
             run.Start(bundle, options, profiles.Folder(bundle), line => Dispatcher.InvokeAsync(() => ReceiveLog(run, line)),
                 selection, runtime?.Interpreter ?? bundle.Python);
             session = run;
@@ -223,7 +207,15 @@ public partial class MainWindow : Window
             UpdatePreview();
             timer.Start();
         }
-        catch (Exception ex) { run.Dispose(); Error(ex); Checks(); }
+        catch (Exception ex)
+        {
+            run.Dispose();
+            startup.Accept(ex.Message);
+            State.Text = "启动失败  ·  按 F1 查看诊断";
+            Checks();
+            DiagnosticsClick(this, e);
+            Error(ex);
+        }
     }
 
     private async void Poll(object? sender, EventArgs e)
@@ -233,8 +225,13 @@ public partial class MainWindow : Window
         if (!run.Running)
         {
             timer.Stop();
+            await run.DrainAsync();
+            if (session != run || !IsLoaded) return;
+            lastExit = stopping ? null : run.ExitCode;
+            startup.Finish(run.ExitCode, stopping, Browser.IsEnabled);
             Write($"进程退出  ·  退出码 {run.ExitCode}");
-            State.Text = stopping || run.ExitCode == 0 ? "就绪  ·  已停止" : "启动或运行出错  ·  请查看日志";
+            State.Text = stopping || (run.ExitCode == 0 && Browser.IsEnabled) ?
+                "就绪  ·  已停止" : "启动或运行出错  ·  按 F1 查看诊断";
             session = null;
             active = null;
             run.Dispose();
@@ -255,7 +252,8 @@ public partial class MainWindow : Window
                 response.Content.Headers.ContentType?.MediaType == "application/json")
             {
                 Browser.IsEnabled = true;
-                State.Text = importFailures.Count == 0 ? $"运行中  ·  PID {run.Id}" : $"运行中  ·  {importFailures.Count} 个插件加载失败";
+                State.Text = startup.FailedNodes == 0 ? $"运行中  ·  PID {run.Id}" : $"运行中  ·  {startup.FailedNodes} 个插件加载失败";
+                Checks();
                 Write("服务已就绪，可以打开网页。");
             }
         }

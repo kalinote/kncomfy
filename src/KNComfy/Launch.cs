@@ -147,6 +147,9 @@ public static class Launch
 public sealed class Session : IDisposable
 {
     private readonly Process process = new();
+    private readonly TaskCompletionSource drained = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private int remainingStreams = 2;
+    internal Task DrainAsync() => Task.WhenAny(drained.Task, Task.Delay(1200));
     private FileStream? profileLock;
     private bool started;
     public bool Running => started && !process.HasExited;
@@ -178,7 +181,11 @@ public sealed class Session : IDisposable
         var args = process.StartInfo.ArgumentList;
         var user = args.IndexOf("--user-directory");
         if (user >= 0) Directory.CreateDirectory(args[user + 1]);
-        void Output(object sender, DataReceivedEventArgs e) { if (e.Data != null) log(e.Data); }
+        void Output(object sender, DataReceivedEventArgs e)
+        {
+            if (e.Data != null) log(e.Data);
+            else if (Interlocked.Decrement(ref remainingStreams) == 0) drained.TrySetResult();
+        }
         process.OutputDataReceived += Output;
         process.ErrorDataReceived += Output;
         started = process.Start();

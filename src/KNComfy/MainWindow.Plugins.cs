@@ -16,7 +16,6 @@ public partial class MainWindow
     }
 
     private CancellationTokenSource? operation;
-    private readonly HashSet<string> importFailures = new(StringComparer.OrdinalIgnoreCase);
 
     private void ManagementState()
     {
@@ -33,6 +32,7 @@ public partial class MainWindow
         PackageState();
         StorageState();
         DownloadState();
+        DiagnosticState();
         if (operation != null) Power.IsEnabled = false;
         if (bundle != null)
         {
@@ -87,7 +87,6 @@ public partial class MainWindow
         try
         {
             result = await execute(new PluginManager(bundle, profiles.Folder(bundle)), cts.Token);
-            importFailures.Clear();
         }
         catch (OperationCanceledException) { result = "任务已取消或超时。"; }
         catch (Exception ex) { result = "操作失败，请查看日志。"; Error(ex); }
@@ -169,11 +168,11 @@ public partial class MainWindow
     {
         if (run != session) return;
         Write(line);
-        if (line.Contains("(IMPORT FAILED)") || line.Contains("(PRESTARTUP FAILED)"))
+        if (!stopping && startup.Accept(line))
         {
-            var clean = System.Text.RegularExpressions.Regex.Replace(line, @"\x1B\[[0-9;]*m", "");
-            importFailures.Add(Path.GetFileName(clean.Trim()));
             Checks();
+            if (startup.FailedNodes > 0 && Browser.IsEnabled)
+                State.Text = $"运行中  ·  {startup.FailedNodes} 个插件加载失败";
         }
     }
 }

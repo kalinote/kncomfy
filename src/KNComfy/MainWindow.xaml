@@ -149,7 +149,7 @@
                     <TextBlock FontSize="20" FontWeight="Bold" Margin="10,0,0,0" Text="KNComfy"/>
                 </StackPanel>
                 <StackPanel DockPanel.Dock="Bottom" Margin="10,0">
-                    <TextBlock Text="KNComfy   /   v0.9.0" Style="{StaticResource Hint}"/>
+                    <TextBlock Text="KNComfy   /   1.0 RC1" Style="{StaticResource Hint}"/>
                     <TextBlock Text="本地管理 · Windows" Style="{StaticResource Hint}" Margin="0,5,0,0"/>
                 </StackPanel>
                 <ListBox Name="Nav" BorderThickness="0" Background="Transparent" SelectionChanged="Navigate"
@@ -160,7 +160,7 @@
                     <ListBoxItem><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Icon}" Text="&#xE950;"/><TextBlock Text="运行环境"/></StackPanel></ListBoxItem>
                     <ListBoxItem><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Icon}" Text="&#xE74C;"/><TextBlock Text="自定义节点"/></StackPanel></ListBoxItem>
                     <ListBoxItem><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Icon}" Text="&#xE719;"/><TextBlock Text="插件商店"/></StackPanel></ListBoxItem>
-                    <ListBoxItem><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Icon}" Text="&#xE90F;"/><TextBlock Text="环境诊断"/></StackPanel></ListBoxItem>
+                    <ListBoxItem><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Icon}" Text="&#xE90F;"/><TextBlock Text="疑难解答"/></StackPanel></ListBoxItem>
                     <ListBoxItem><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Icon}" Text="&#xE756;"/><TextBlock Text="运行日志"/></StackPanel></ListBoxItem>
                     <ListBoxItem><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Icon}" Text="&#xE8A9;"/><TextBlock Text="实例管理"/></StackPanel></ListBoxItem>
                     <ListBoxItem><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Icon}" Text="&#xE7B8;"/><TextBlock Text="Python 包"/></StackPanel></ListBoxItem>
@@ -523,39 +523,70 @@
                         </ItemsControl>
                     </ScrollViewer>
                 </DockPanel>
-                <ScrollViewer Name="Diagnostics" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
-                    <StackPanel>
-                        <TextBlock Style="{StaticResource Hint}" Margin="0,0,0,15" Text="依据文件和端口状态检查，不自动修复。版本信息不能证明依赖可正常加载。"/>
-                        <ItemsControl Name="Report">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <Border Style="{StaticResource Card}" Margin="0,0,3,10" Padding="18,14">
-                                        <StackPanel>
-                                            <StackPanel Orientation="Horizontal">
-                                                <TextBlock Margin="0,0,12,0">
-                                                    <TextBlock.Style>
-                                                        <Style TargetType="TextBlock">
-                                                            <Setter Property="Foreground" Value="{StaticResource Accent}"/>
-                                                            <Setter Property="Text" Value="正常"/>
-                                                            <Style.Triggers>
-                                                                <DataTrigger Binding="{Binding Warning}" Value="True">
-                                                                    <Setter Property="Foreground" Value="#F6BF75"/>
-                                                                    <Setter Property="Text" Value="关注"/>
-                                                                </DataTrigger>
-                                                            </Style.Triggers>
-                                                        </Style>
-                                                    </TextBlock.Style>
-                                                </TextBlock>
-                                                <TextBlock Text="{Binding Title}" FontWeight="SemiBold"/>
-                                            </StackPanel>
-                                            <TextBlock Text="{Binding Detail}" Style="{StaticResource Hint}" Margin="0,6,0,0"/>
-                                        </StackPanel>
-                                    </Border>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                    </StackPanel>
-                </ScrollViewer>
+                <Grid Name="Diagnostics" Visibility="Collapsed">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+                        <RowDefinition/><RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+                    <DockPanel>
+                        <Button Name="ExportChecks" DockPanel.Dock="Right" Content="导出报告" Click="ExportDiagnostic" Margin="8,0,0,0"/>
+                        <Button Name="RefreshChecks" DockPanel.Dock="Right" Content="重新检查" Click="RescanDiagnostic" Margin="8,0,0,0"/>
+                        <Button Name="CheckDeep" DockPanel.Dock="Right" Content="深度检测" Click="InspectCompatibility" ToolTip="检查插件依赖、张量计算和核心快速启动"/>
+                        <Button Name="StopChecks" DockPanel.Dock="Right" Content="取消" Click="CancelOperation" Margin="0,0,8,0"/>
+                        <TextBlock Name="DiagnosticTitle" Style="{StaticResource Title}"/>
+                    </DockPanel>
+                    <Border Grid.Row="1" Style="{StaticResource Card}" Margin="0,14" Padding="16,13">
+                        <DockPanel>
+                            <Button Name="FixChecks" DockPanel.Dock="Right" Style="{StaticResource Primary}" Content="一键修复"
+                                    Click="FixDiagnostic" MinWidth="105" Margin="12,0,0,0"/>
+                            <Button Name="UndoChecks" DockPanel.Dock="Right" Content="撤销设置" Click="UndoDiagnostics" Margin="10,0,0,0"/>
+                            <StackPanel>
+                                <TextBlock Name="DiagnosticCount" FontWeight="SemiBold"/>
+                                <TextBlock Style="{StaticResource Hint}" Margin="0,5,0,0" Text="优先临时调整启动设置。修复依赖时会先列出变更，确认后创建副本。"/>
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+                    <Grid Grid.Row="2">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="0.92*"/><ColumnDefinition Width="14"/><ColumnDefinition Width="1.25*"/></Grid.ColumnDefinitions>
+                        <Border Style="{StaticResource Card}" Padding="7">
+                            <DockPanel>
+                                <CheckBox Name="WarningsOnly" Content="只看需关注项" DockPanel.Dock="Top" Click="FilterDiagnostic" Margin="12,8,0,10" FontSize="14"/>
+                                <Grid>
+                                    <ListBox Name="Report" Background="Transparent" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" SelectionChanged="DiagnosticPicked">
+                                        <ListBox.ItemTemplate>
+                                            <DataTemplate>
+                                                <DockPanel Margin="0,3">
+                                                    <TextBlock DockPanel.Dock="Left" Width="59" Text="{Binding State}" FontSize="13" Foreground="{Binding Color}"/>
+                                                    <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Title}"/>
+                                                </DockPanel>
+                                            </DataTemplate>
+                                        </ListBox.ItemTemplate>
+                                    </ListBox>
+                                    <TextBlock Name="NoFindings" Text="没有需关注的项目" Style="{StaticResource Hint}" HorizontalAlignment="Center" IsHitTestVisible="False"/>
+                                </Grid>
+                            </DockPanel>
+                        </Border>
+                        <Border Grid.Column="2" Style="{StaticResource Card}">
+                            <DockPanel>
+                                <WrapPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+                                    <Button Name="FindingAction" Click="FollowDiagnosis" Margin="0,0,8,5" Foreground="{StaticResource Accent}"/>
+                                    <Button Content="运行日志" Click="OpenDiagnosticLog" Margin="0,0,0,5"/>
+                                </WrapPanel>
+                                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                    <StackPanel>
+                                        <TextBlock Name="FindingCode" Foreground="{StaticResource Accent}" FontFamily="Consolas" Margin="0,0,0,7"/>
+                                        <TextBlock Name="FindingTitle" Style="{StaticResource Title}" TextWrapping="Wrap"/>
+                                        <TextBlock Name="FindingHelp" LineHeight="23" TextWrapping="Wrap" Margin="0,10,0,14"/>
+                                        <TextBox Name="FindingEvidence" IsReadOnly="True" Foreground="{StaticResource Muted}" FontSize="13" TextWrapping="Wrap" BorderThickness="0" Padding="10" ToolTip="本机详情，不写入导出报告"/>
+                                    </StackPanel>
+                                </ScrollViewer>
+                            </DockPanel>
+                        </Border>
+                    </Grid>
+                    <ScrollViewer Grid.Row="3" MaxHeight="86" VerticalScrollBarVisibility="Auto" Margin="0,12,0,0">
+                        <TextBlock Name="DiagnosticStatus" Style="{StaticResource Hint}" LineHeight="21" Foreground="{StaticResource Accent}"/>
+                    </ScrollViewer>
+                </Grid>
                 <ScrollViewer Name="Instances" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
                     <StackPanel Margin="0,0,4,0">
                         <Border Style="{StaticResource Card}">
