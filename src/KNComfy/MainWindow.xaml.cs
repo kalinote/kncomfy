@@ -3,8 +3,11 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Net.Http;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Shell;
 using System.Windows.Threading;
 
 namespace KNComfy;
@@ -27,6 +30,8 @@ public partial class MainWindow : Window
     private MainWindow(string? root)
     {
         InitializeComponent();
+        StateChanged += (_, _) => UpdateWindowFrame(VisualTreeHelper.GetDpi(this));
+        DpiChanged += (_, e) => UpdateWindowFrame(e.NewDpi);
         PreviewKeyDown += (_, e) =>
         {
             if (e.Key != System.Windows.Input.Key.F1) return;
@@ -49,6 +54,32 @@ public partial class MainWindow : Window
         LoadBundle(path);
         if (bundle?.Ready != true) ShowInstances(this, new RoutedEventArgs());
     }
+
+    [DllImport("user32.dll")]
+    private static extern int GetSystemMetricsForDpi(int index, uint dpi);
+
+    private void UpdateWindowFrame(DpiScale scale)
+    {
+        // The native resize frame extends beyond the monitor work area when maximized.
+        const int SM_CXFRAME = 32, SM_CXPADDEDBORDER = 92;
+        var dpi = (uint)Math.Round(scale.PixelsPerInchX);
+        var inset = WindowState == WindowState.Maximized
+            ? (GetSystemMetricsForDpi(SM_CXFRAME, dpi) + GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi)) / scale.DpiScaleX
+            : 0;
+        WindowLayout.Margin = new Thickness(inset);
+        var chrome = WindowChrome.GetWindowChrome(this);
+        chrome.CaptionHeight = TitleBar.Height + inset - chrome.ResizeBorderThickness.Top;
+    }
+
+    private void MinimizeWindow(object sender, RoutedEventArgs e) => SystemCommands.MinimizeWindow(this);
+
+    private void ToggleMaximize(object sender, RoutedEventArgs e)
+    {
+        if (WindowState == WindowState.Maximized) SystemCommands.RestoreWindow(this);
+        else SystemCommands.MaximizeWindow(this);
+    }
+
+    private void CloseWindow(object sender, RoutedEventArgs e) => Close();
 
     private void Navigate(object sender, SelectionChangedEventArgs e)
     {

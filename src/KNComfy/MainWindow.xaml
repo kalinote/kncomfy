@@ -4,6 +4,10 @@
         Background="#101519" Foreground="#F1F6F7" FontFamily="Segoe UI, Microsoft YaHei UI"
         FontSize="14" WindowStartupLocation="CenterScreen" UseLayoutRounding="True"
         TextOptions.TextFormattingMode="Display" Closing="OnClosing">
+    <WindowChrome.WindowChrome>
+        <WindowChrome CaptionHeight="36" ResizeBorderThickness="6" GlassFrameThickness="0"
+                      CornerRadius="0" UseAeroCaptionButtons="False"/>
+    </WindowChrome.WindowChrome>
     <Window.Resources>
         <SolidColorBrush x:Key="Muted" Color="#A2B1BD"/>
         <SolidColorBrush x:Key="Accent" Color="#6DE5C0"/>
@@ -46,6 +50,33 @@
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
+        </Style>
+        <Style x:Key="CaptionButton" TargetType="Button">
+            <Setter Property="WindowChrome.IsHitTestVisibleInChrome" Value="True"/>
+            <Setter Property="Width" Value="48"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="#CCD7DD"/>
+            <Setter Property="FontFamily" Value="Segoe MDL2 Assets"/>
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="AutomationProperties.Name" Value="{Binding ToolTip, RelativeSource={RelativeSource Self}}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="{TemplateBinding Background}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="#2C393F"/>
+                    <Setter Property="Foreground" Value="White"/>
+                </Trigger>
+                <Trigger Property="IsPressed" Value="True">
+                    <Setter Property="Background" Value="#39484F"/>
+                </Trigger>
+            </Style.Triggers>
         </Style>
         <Style x:Key="Primary" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
             <Setter Property="Background" Value="{StaticResource Accent}"/>
@@ -140,18 +171,50 @@
             </Setter>
         </Style>
     </Window.Resources>
-    <Grid Background="#101519">
+    <Grid Name="WindowLayout" Background="#101519">
+        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
         <Grid.ColumnDefinitions><ColumnDefinition Width="186"/><ColumnDefinition/></Grid.ColumnDefinitions>
-        <Border Background="#151B20" BorderBrush="#273037" BorderThickness="0,0,1,0" Padding="14,26,14,18">
+        <Border Name="TitleBar" Height="42" Grid.ColumnSpan="2" Background="#151B20" BorderBrush="#273037" BorderThickness="0,0,0,1">
+            <Grid>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" Margin="16,0,0,0">
+                    <Image Name="BrandImage" Width="24" Height="24" RenderOptions.BitmapScalingMode="HighQuality"/>
+                    <TextBlock FontSize="15" FontWeight="SemiBold" Margin="9,0,0,0" Text="{Binding Title, RelativeSource={RelativeSource AncestorType=Window}}"/>
+                    <Border Background="#1D3936" CornerRadius="5" Padding="7,2" VerticalAlignment="Center" Margin="10,0,0,0">
+                        <TextBlock FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource Accent}" Text="1.0 RC2"/>
+                    </Border>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                    <Button Name="MinimizeButton" Style="{StaticResource CaptionButton}" Content="&#xE921;" ToolTip="最小化" Click="MinimizeWindow"/>
+                    <Button Name="MaximizeButton" Click="ToggleMaximize">
+                        <Button.Style>
+                            <Style TargetType="Button" BasedOn="{StaticResource CaptionButton}">
+                                <Setter Property="Content" Value="&#xE922;"/>
+                                <Setter Property="ToolTip" Value="最大化"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding WindowState, RelativeSource={RelativeSource AncestorType=Window}}" Value="Maximized">
+                                        <Setter Property="Content" Value="&#xE923;"/>
+                                        <Setter Property="ToolTip" Value="还原"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                    </Button>
+                    <Button Name="CloseButton" Content="&#xE8BB;" ToolTip="关闭" Click="CloseWindow">
+                        <Button.Style>
+                            <Style TargetType="Button" BasedOn="{StaticResource CaptionButton}">
+                                <Style.Triggers>
+                                    <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="#C42B3C"/></Trigger>
+                                    <Trigger Property="IsPressed" Value="True"><Setter Property="Background" Value="#A41E30"/></Trigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                    </Button>
+                </StackPanel>
+            </Grid>
+        </Border>
+        <Border Grid.Row="1" Background="#151B20" BorderBrush="#273037" BorderThickness="0,0,1,0" Padding="14,12,14,18">
             <DockPanel>
-                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="8,0,0,20">
-                    <Image Name="BrandImage" Width="36" Height="36" RenderOptions.BitmapScalingMode="HighQuality"/>
-                    <TextBlock FontSize="20" FontWeight="Bold" Margin="10,0,0,0" Text="KNComfy"/>
-                </StackPanel>
-                <StackPanel DockPanel.Dock="Bottom" Margin="10,0">
-                    <TextBlock Text="KNComfy   /   1.0 RC2" Style="{StaticResource Hint}"/>
-                    <TextBlock Text="本地管理 · Windows" Style="{StaticResource Hint}" Margin="0,5,0,0"/>
-                </StackPanel>
+                <TextBlock DockPanel.Dock="Bottom" Text="本地管理 · Windows" Style="{StaticResource Hint}" Margin="10,5,0,0"/>
                 <ListBox Name="Nav" BorderThickness="0" Background="Transparent" SelectionChanged="Navigate"
                          ScrollViewer.HorizontalScrollBarVisibility="Disabled" FontSize="15">
                     <ListBoxItem><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Icon}" Text="&#xE80F;"/><TextBlock Text="工作台"/></StackPanel></ListBoxItem>
@@ -169,8 +232,8 @@
                 </ListBox>
             </DockPanel>
         </Border>
-        <DockPanel Grid.Column="1" Margin="30,24,30,22">
-            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,20">
+        <DockPanel Grid.Row="1" Grid.Column="1" Margin="30,16">
+            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,16">
                 <Button DockPanel.Dock="Right" Click="Choose" Name="Pick" Content="选择目录"/>
                 <Button DockPanel.Dock="Right" Click="Refresh" Name="Rescan" Margin="0,0,10,0" Content="重新扫描"/>
                 <Button DockPanel.Dock="Right" Click="ShowInstances" Name="InstanceName" MaxWidth="240" Margin="0,0,10,0"
@@ -180,7 +243,7 @@
             <Grid>
                 <ScrollViewer Name="Home" VerticalScrollBarVisibility="Auto">
                     <StackPanel>
-                        <Border CornerRadius="14" BorderBrush="#34544F" BorderThickness="1" Padding="26,21">
+                        <Border CornerRadius="14" BorderBrush="#34544F" BorderThickness="1" Padding="26,18">
                             <Border.Background>
                                 <LinearGradientBrush StartPoint="0,0" EndPoint="1,0.7">
                                     <GradientStop Color="#203932"/><GradientStop Color="#152A2F" Offset="1"/>
@@ -216,7 +279,7 @@
                                 </StackPanel>
                             </Grid>
                         </Border>
-                        <UniformGrid Columns="3" Margin="0,16">
+                        <UniformGrid Columns="3" Margin="0,14">
                             <Border Style="{StaticResource Card}" Margin="0,0,10,0"><StackPanel>
                                 <TextBlock Text="Python" Style="{StaticResource Hint}"/>
                                 <TextBlock Name="PythonVersion" FontSize="21" FontWeight="SemiBold" Margin="0,5,0,0"/>
@@ -242,7 +305,7 @@
                                 </UniformGrid>
                             </StackPanel>
                         </Border>
-                        <Border Style="{StaticResource Card}" Margin="0,16,0,0">
+                        <Border Style="{StaticResource Card}" Margin="0,14,0,0">
                             <DockPanel>
                                 <Button DockPanel.Dock="Right" Content="查看诊断  ›" Click="DiagnosticsClick" Margin="12,0,0,0"/>
                                 <StackPanel>

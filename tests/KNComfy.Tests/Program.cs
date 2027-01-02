@@ -3,9 +3,11 @@ using System.IO;
 using System.Net;
 using System.Net.Sockets;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Shell;
 
 internal static class Program
 {
@@ -181,6 +183,13 @@ internal static class Program
         migration.Close();
         var window = new MainWindow();
         Check(window.Icon != null, "Application window has an embedded icon");
+        var chrome = WindowChrome.GetWindowChrome(window);
+        Check(!chrome.UseAeroCaptionButtons && chrome.ResizeBorderThickness.Top > 0 &&
+            chrome.CaptionHeight + chrome.ResizeBorderThickness.Top == window.TitleBar.Height,
+            "Custom title bar keeps native dragging and resize zones");
+        Check(new[] { window.MinimizeButton, window.MaximizeButton, window.CloseButton }.All(button =>
+            WindowChrome.GetIsHitTestVisibleInChrome(button) && !string.IsNullOrEmpty(AutomationProperties.GetName(button))),
+            "Caption buttons are interactive and have accessible names");
         var body = (FrameworkElement)window.Content;
         var nav = (ListBox)window.FindName("Nav");
         nav.SelectedIndex = 6;
@@ -246,7 +255,13 @@ internal static class Program
             encoder.Save(file);
         }
         Console.WriteLine($"Detected {((TextBlock)window.FindName("CoreVersion")).Text} / {((TextBlock)window.FindName("PythonVersion")).Text} / {((TextBlock)window.FindName("TorchVersion")).Text} / nodes {((TextBlock)window.FindName("NodeCount")).Text}");
+        bool closing = false, closed = false;
+        window.Closing += (_, e) => { e.Cancel = !closing; closing = true; };
+        window.Closed += (_, _) => closed = true;
+        window.CloseButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Check(closing && !closed, "Custom close button respects canceled closing");
         window.Close();
+        Check(closed, "Window closes after the veto is lifted");
         app.Shutdown();
     }
 }
